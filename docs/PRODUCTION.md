@@ -64,7 +64,7 @@ ASTM2026 作業檔案/
 | `submitEssay {title,text,pdf}` | 學員 | 新增版本、存 PDF、寄確認信（附 PDF） |
 | `uploadReport {data,orig,pages}` | 組長 | 存檔、改名，舊檔移到「小組報告舊版」 |
 | `getReport {g}` | 已登入 | 取得某組報告 PDF |
-| `savePeer {g,score,comment}` | 學員 | 個人互評（互評開啟且本組已上傳才允許） |
+| `savePeer {g,score,comment}` | 學員 | 個人互評。進行中的這一輪要本組已上傳案例報告，對方組也要有案例報告。行動學習是附錄，沒上傳也能評 |
 | `submitFinal {scores,ranks,comments,overall}` | 組長 | 小組互評（七組都上傳才允許） |
 | `gradeEssay`、`gradeGroup` | 老師 | 評分 |
 | `saveSettings {deadline,peerOn,remindOn,brief,gradesOn,peer2pub}` | 老師 | 系統設定。`gradesOn` 是公布成績，`peer2pub` 是公開第 2 次互評結果 |

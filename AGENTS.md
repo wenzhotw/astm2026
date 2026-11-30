@@ -105,26 +105,31 @@ function bindXxx(){ $("#btn").onclick = ...; }     // 畫面放進 DOM 之後才
 | 欄位 | 形狀 | 說明 |
 |---|---|---|
 | `students` | `[{id,name,group,email,leader,guest,ph}]` | 來自 `ROSTER`。`ph` 是 `sha256("hw:"+學號+":"+手機)` |
-| `versions[學號]` | `[{title,text,at}]` | 個人作業**已繳交**的版本，只新增不覆蓋，v1 = index 0 |
-| `drafts[學號]` | `{title,text,at}` | 自動儲存的草稿 |
+| `versions[學號]` | `[{title,text,at}]` | **目前這一次**（第二次）已繳交的版本。試算表「作業」欄是 `2`，v1 從這一次重新算 |
+| `drafts[學號]` | `{title,text,at}` | 目前這一次的草稿 |
+| `past[1]` | `{versions,drafts}` | 第一次。試算表「作業」欄空白的舊列算第一次，不會被第二次蓋掉 |
+| `checks[組別]` | `{case,plan,action}` | 第二次小組三項有沒有繳到 e-learning。只有勾選，沒有檔案 |
+| `myScore` | `[{assignment,score}]` 或 null | 學員自己的成績。未公布是 null。沒有備註、沒有別人的分數 |
+| `decks[次數][組別]` | 簡報中繼資料 | 結束互評時封存的簡報，還可以下載 |
 | `essays[學號]` | `{title,text,at,status,v}` | 衍生資料：最新版本或草稿。改了 versions／drafts 後一定要呼叫 `syncEssay(學號)` |
 | `pdfs[組別]` | `{kind,name,orig,blob,url,pages,at}` | 小組報告。`kind:"sample"` 是示範簡報 |
 | `peer[學號][組別]` | `{score,comment}` | 個人的組間評分 |
 | `finals[組別]` | `{scores,ranks,comments,overall,at}` | 組長送出的小組評分 |
 | `tEssay[學號]`、`tGroup[組別]` | `{score,comment}` | 老師評分 |
-| `settings` | `{deadline,peerOn}` | 截止時間（毫秒）、組間互評開關 |
+| `settings` | `{deadline,peerOn,assignment,gradesOn,peer2pub,...}` | 截止時間（毫秒）、互評開關、目前作業、成績與第 2 次互評是否公開 |
 
 ---
 
 ## 5.5 正式模式（Apps Script）怎麼運作
 
 - 每個會改資料的動作都長這樣：`if(BACKEND){ await call("後端函式", 參數) } else { 直接改 DB }`。新增功能時兩條路都要寫。
-- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。
+- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`getDeck`、`setCheck`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。
 - 權限檢查一律在後端：`student_()`、`teacher_()`、組長判斷、互評開關、七組都上傳才能送出等。前端隱藏按鈕只是介面。
-- `snapshot_(sess)` 決定前端拿得到什麼：學員只拿得到全班姓名與組別、自己的作業全文、同組的繳交狀態與互評、本組小組評分；老師拿全部。**手機號碼永遠不回傳。** 新增欄位時要想清楚誰該看到。
+- `snapshot_(sess)` 決定前端拿得到什麼：學員只拿得到全班姓名與組別、自己的作業全文、同組的繳交狀態與互評、本組小組評分；成績公布後才多自己的分數。老師拿全部（含成績備註）。**手機號碼永遠不回傳。** 新增欄位時要想清楚誰該看到。
 - 登入用 `CacheService` 存 6 小時的 token，前端存在 `sessionStorage`，重新整理不會登出。
 - 草稿：本機 1.2 秒自動存，5 秒沒動作才送到伺服器，離開頁面時立刻送。
-- 個人作業 PDF 在瀏覽器產生（html2canvas＋jsPDF），base64 傳到後端存進雲端硬碟，並當作確認信附件。不要改成伺服器端產生 PDF，中文字型會壞。
+- 個人作業 PDF 在瀏覽器產生（html2canvas＋jsPDF），base64 傳到後端存進雲端硬碟，並當作確認信附件。不要改成伺服器端產生 PDF，中文字型會壞。第二次的檔案放在「第二次個人作業／第 N 組」。現場的「個人作業」曾被整理成「個人作業／個人作業／第 N 組」，不要再把新檔放進去。
+- 成績和「第 2 次互評誰給誰幾分」只能在 `snapshot_()` 過濾。不要為了畫面方便把整張成績或完整互評明細先傳到前端再藏起來。
 - 自動提醒信：`sendReminders()` 由每天 9 點的排程觸發，截止前三天、前一天寄給沒交的人，用 `PropertiesService` 記錄避免重寄。
 - 試算表結構（分頁名稱、欄位）定義在 `Code.gs` 最上面的 `SH`、`HEAD`。改欄位時，`rows_()` 是用標題名稱讀資料，所以**標題文字不能隨便改**。
 

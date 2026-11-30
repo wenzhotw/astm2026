@@ -4,8 +4,12 @@
  * 這個檔案貼在「Google 試算表 → 擴充功能 → Apps Script」裡。
  * 部署步驟見 docs/DEPLOY.md。
  *
- * 資料都存在這份試算表（8 個分頁）和雲端硬碟資料夾。
+ * 資料都存在這份試算表（分頁名稱見下面的 SH）和雲端硬碟資料夾。
  * 前端 index.html 透過 google.script.run.api(函式名稱, token, 參數) 呼叫這裡。
+ *
+ * 第二次課後作業：個人作業、草稿多一欄「作業」。空白代表第一次（舊資料），2 代表第二次。
+ * 第二次的 PDF 存到「第二次個人作業／第 N 組」，不要放進舊的「個人作業」資料夾
+ * （現場曾被手動整理成「個人作業／個人作業／第 N 組」）。
  */
 
 // ================= 基本設定 =================
@@ -17,22 +21,26 @@ const TZ = 'Asia/Taipei';
 
 const SH = {
   roster: '學生名單', essays: '個人作業', drafts: '草稿', peer: '個人互評',
-  finals: '小組互評', reports: '小組報告', grades: '老師評分', settings: '設定', history: '互評紀錄', reasons: '個人互評理由'
+  finals: '小組互評', reports: '小組報告', grades: '老師評分', settings: '設定', history: '互評紀錄', reasons: '個人互評理由',
+  scores: '成績', checks: '小組繳交', decks: '歷史簡報'
 };
 const HEAD = {
   roster: ['組別', '學號', '姓名', 'Email', '手機', '是否組長'],
-  essays: ['學號', '姓名', '組別', '版本', '題目', '內文', '字數', '繳交時間', 'PDF檔案ID', '確認信'],
-  drafts: ['學號', '題目', '內文', '更新時間'],
+  essays: ['學號', '姓名', '組別', '版本', '題目', '內文', '字數', '繳交時間', 'PDF檔案ID', '確認信', '作業'],
+  drafts: ['學號', '題目', '內文', '更新時間', '作業'],
   peer: ['評分人學號', '評分人', '評分人組別', '被評組', '分數', '評語', '更新時間'],
   finals: ['評分組', '被評組', '分數', '名次', '評語', '整體評語', '送出人', '送出時間', '組員平均', '組長調整', '第一名理由', '最後一名理由'],
   reasons: ['評分人學號', '評分人', '組別', '第一名組', '第一名理由', '最後一名組', '最後一名理由', '更新時間'],
   reports: ['組別', '檔案ID', '檔名', '原始檔名', '頁數', '上傳人', '上傳時間'],
   grades: ['類型', '對象', '分數', '評語', '更新時間'],
   settings: ['項目', '值', '說明'],
-  history: ['次數', '名稱', '結果（系統用，請不要手改）', '封存時間']
+  history: ['次數', '名稱', '結果（系統用，請不要手改）', '封存時間'],
+  scores: ['作業', '學號', '姓名', '分數', '備註'],
+  checks: ['組別', '案例報告', '修行計劃', '行動學習', '更新人', '更新時間'],
+  decks: ['次數', '組別', '檔案ID', '檔名', '頁數', '封存時間']
 };
 const DEFAULT_SETTINGS = [
-  ['截止時間', '2026-11-22 23:00', '格式：YYYY-MM-DD HH:mm（台北時間）'],
+  ['截止時間', '2026-12-28 08:00', '格式：YYYY-MM-DD HH:mm（台北時間）。第二次課後作業截止。'],
   ['組間互評', '開', '開／關'],
   ['自動提醒信', '開', '開／關：截止前三天、前一天早上 9 點寄給還沒交個人作業的人'],
   ['老師帳號', 'teacher', ''],
@@ -43,7 +51,10 @@ const DEFAULT_SETTINGS = [
   ['目前互評次數', '2', '第幾次組間互評。老師在後台按「結束這次互評」時會自動加 1；第 1 次的結果已內建在網頁裡'],
   ['全學期互評次數', '3', ''],
   ['老師通知信箱', '', '七組都上傳簡報、七組都送出互評時，自動寄信到這裡（多個用逗號隔開）。可在網頁後台修改'],
-  ['老師專用連結金鑰', '', '老師專用連結（免登入進後台）用的金鑰，初始化時自動產生。清空後再跑一次初始化，或在後台按「重新產生」，舊連結就會失效']
+  ['老師專用連結金鑰', '', '老師專用連結（免登入進後台）用的金鑰，初始化時自動產生。清空後再跑一次初始化，或在後台按「重新產生」，舊連結就會失效'],
+  ['公布成績', '關', '開／關。開了之後，學員只能在「我的成績與回饋」看到自己的分數。備註不會給學員。請把成績貼在「成績」分頁，不要寫進程式。'],
+  ['公開第2次互評結果', '關', '開／關。要先在網頁按「結束這次互評」封存第 2 次。開了之後學員看得到各組平均分數和名次；評語只看得到自己那一組，且不顯示是哪一組寫的。'],
+  ['目前作業', '2', '2 是第二次課後作業。個人作業、草稿的「作業」欄空白代表第一次。不要改，除非你知道自己在做什麼。']
 ];
 
 // ================= 網頁入口 =================
@@ -98,8 +109,10 @@ function setup() {
     const base = parent.hasNext() ? parent.next() : DriveApp.getRootFolder();
     const root = base.createFolder('ASTM2026 作業檔案');
     root.createFolder('個人作業'); root.createFolder('小組報告'); root.createFolder('小組報告舊版');
+    root.createFolder('第二次個人作業');
     setSetting_('檔案資料夾ID', root.getId());
   }
+  try { if (getSetting_('檔案資料夾ID')) subFolder_('第二次個人作業'); } catch (e) { console.error(e); }
   const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
   safeAlert_('初始化完成！\n\n下一步：\n1. 到「學生名單」分頁匯入名單\n2. 到「設定」分頁改老師密碼和截止時間\n3. 選單「ASTM 系統 → ② 檢查名單」');
@@ -144,7 +157,7 @@ function api(fn, token, p) {
 
 const H = {
   publicInfo() {
-    return { snapshot: { settings: publicSettings_(), brief: brief_(), history: history_() } };
+    return { snapshot: { settings: publicSettings_(), brief: brief_(), history: historyFor_(false) } };
   },
 
   login(p) {
@@ -199,11 +212,13 @@ const H = {
 
   saveDraft(p, sess) {
     student_(sess);
+    const aid = curAid_();
     const sh = sheet_(SH.drafts);
-    const r = findRow_(sh, row => String(row[0]) === sess.id);
+    const col = ensureHeader_(sh, '作業');
+    const r = findRow_(sh, row => String(row[0]) === sess.id && aidFromCells_(row, col) === aid);
     if (p.clear) { if (r) sh.deleteRow(r); return { ok: true }; }
-    const vals = [[sess.id, String(p.title || ''), String(p.text || ''), new Date()]];
-    if (r) sh.getRange(r, 1, 1, 4).setValues(vals); else sh.appendRow(vals[0]);
+    const vals = [[sess.id, String(p.title || ''), String(p.text || ''), new Date(), aid]];
+    if (r) sh.getRange(r, 1, 1, 5).setValues(vals); else sh.appendRow(vals[0]);
     return { ok: true };
   },
 
@@ -216,27 +231,33 @@ const H = {
     if (n > LIMIT) return { error: `超過字數上限 ${n - LIMIT} 字` };
     if (!p.pdf) return { error: '沒有收到 PDF' };
     return withLock_(() => {
+      const aid = curAid_();
       const sh = sheet_(SH.essays);
-      const v = rows_(SH.essays).filter(r => String(r['學號']) === s.id).length + 1;
+      ensureHeader_(sh, '作業');
+      const v = rows_(SH.essays).filter(r => String(r['學號']) === s.id && aidOf_(r) === aid).length + 1;
       const name = `第${s.group}組_${s.name}_${s.id}_v${v}.pdf`;
       const blob = Utilities.newBlob(Utilities.base64Decode(p.pdf), 'application/pdf', name);
-      const file = subFolder_('個人作業', `第${s.group}組`).createFile(blob);
+      const folderName = aid === 1 ? '個人作業' : '第二次個人作業';
+      const file = subFolder_(folderName, `第${s.group}組`).createFile(blob);
       const now = new Date();
-      sh.appendRow([s.id, s.name, s.group, v, title, text, n, now, file.getId(), '寄送中']);
+      sh.appendRow([s.id, s.name, s.group, v, title, text, n, now, file.getId(), '寄送中', aid]);
       const row = sh.getLastRow();
-      // 刪草稿
-      const d = sheet_(SH.drafts), dr = findRow_(d, r => String(r[0]) === s.id);
+      // 只刪這一次作業的草稿，第一次的草稿留著
+      const d = sheet_(SH.drafts);
+      const dcol = d ? ensureHeader_(d, '作業') : -1;
+      const dr = d ? findRow_(d, r => String(r[0]) === s.id && aidFromCells_(r, dcol) === aid) : 0;
       if (dr) d.deleteRow(dr);
+      const which = aid === 1 ? '第一次個人作業' : '第二次課後作業的個人反思';
       // 確認信
       let mailed = false;
       try {
         if (s.email) {
           MailApp.sendEmail({
             to: s.email,
-            subject: `【作業繳交確認】第${s.group}組 ${s.name} 個人作業 v${v}`,
+            subject: `【作業繳交確認】第${s.group}組 ${s.name} ${which} v${v}`,
             htmlBody: `<p>${esc_(s.name)} 同學你好：</p>
-              <p>系統已收到你的個人作業（第 ${v} 版），繳交時間 ${fmt_(now)}，共 ${n} 字。排版好的 PDF 附在這封信裡。</p>
-              <p>需要修改的話，可以再登入系統重新繳交，老師會以最新版本為準。</p>
+              <p>系統已收到你的${esc_(which)}（第 ${v} 版），繳交時間 ${fmt_(now)}，共 ${n} 字。排版好的 PDF 附在這封信裡。</p>
+              <p>需要修改的話，可以再登入系統重新繳交，老師會以最新版本為準。先前一次的作業仍留在系統裡，不會被蓋掉。</p>
               <p style="color:#888">${esc_(getSetting_('寄件人名稱') || '')}</p>`,
             name: getSetting_('寄件人名稱') || APP_TITLE,
             attachments: [blob]
@@ -343,7 +364,44 @@ const H = {
     if (p.remindOn != null) setSetting_('自動提醒信', p.remindOn ? '開' : '關');
     if (p.brief != null) setSetting_('作業說明', p.brief ? JSON.stringify(p.brief) : '');
     if (p.notifyEmail != null) setSetting_('老師通知信箱', String(p.notifyEmail).trim());
+    if (p.gradesOn != null) setSetting_('公布成績', p.gradesOn ? '開' : '關');
+    if (p.peer2pub != null) setSetting_('公開第2次互評結果', p.peer2pub ? '開' : '關');
     return { ok: true, snapshot: snapshot_(sess) };
+  },
+
+  // 第二次小組作業繳到學校 e-learning，這裡只登記三項有沒有交。組長勾自己的組，老師可勾任何一組。
+  setCheck(p, sess) {
+    const key = String(p.item || '');
+    const idx = { case: 1, plan: 2, action: 3 }[key];
+    if (!idx) return { error: '沒有這個項目' };
+    let g, who;
+    if (sess.role === 'teacher') { teacher_(sess); g = Number(p.g); who = '老師'; }
+    else {
+      const s = student_(sess);
+      if (!s.leader) return { error: '只有組長可以勾選，或請老師代勾' };
+      g = s.group; who = s.name;
+      if (p.g != null && p.g !== '' && Number(p.g) !== g) return { error: '只能勾選自己的組' };
+    }
+    if (GROUPS.indexOf(g) < 0) return { error: '組別不正確' };
+    const on = !!p.on;
+    return withLock_(() => {
+      const sh = sheet_(SH.checks) || makeSheet_('checks');
+      const r = findRow_(sh, row => Number(row[0]) === g);
+      const cur = r ? sh.getRange(r, 1, 1, 6).getValues()[0] : [g, '否', '否', '否', '', ''];
+      cur[0] = g; cur[idx] = on ? '是' : '否'; cur[4] = who; cur[5] = new Date();
+      if (r) sh.getRange(r, 1, 1, 6).setValues([cur]); else sh.appendRow(cur);
+      return { ok: true, snapshot: snapshot_(sess) };
+    });
+  },
+
+  // 已封存的小組簡報（結束互評後仍可下載）。進行中的簡報仍走 getReport。
+  getDeck(p, sess) {
+    if (!sess) return { error: '請先登入' };
+    const round = Number(p.round) || 1, g = Number(p.g);
+    const row = rows_(SH.decks).find(r => Number(r['次數']) === round && Number(r['組別']) === g);
+    if (!row || !row['檔案ID']) return { error: '找不到這份簡報' };
+    const blob = DriveApp.getFileById(String(row['檔案ID'])).getBlob();
+    return { data: Utilities.base64Encode(blob.getBytes()), name: String(row['檔名'] || `第${g}組_簡報.pdf`) };
   }
 };
 
@@ -358,9 +416,13 @@ H.endRound = function (p, sess) {
     let hs = sheet_(SH.history);
     if (!hs) { hs = SpreadsheetApp.getActiveSpreadsheet().insertSheet(SH.history); hs.appendRow(HEAD.history); hs.setFrozenRows(1); }
     hs.appendRow([cur, `第 ${cur} 次小組作業互評`, JSON.stringify({ ranks: R.ranks, scores: R.scores, comments: R.comments, overall: R.overall, best: R.best, worst: R.worst, at: R.at }), new Date()]);
-    const clear = name => { const sh = sheet_(name); for (let r = sh.getLastRow(); r >= 2; r--) sh.deleteRow(r); };
+    const clear = name => { const sh = sheet_(name); if (!sh) return; for (let r = sh.getLastRow(); r >= 2; r--) sh.deleteRow(r); };
+    const ds = sheet_(SH.decks) || makeSheet_('decks');
     rows_(SH.reports).forEach(r => {
-      try { const f = DriveApp.getFileById(String(r['檔案ID'])); f.setName(`第${cur}次_第${r['組別']}組_簡報.pdf`); f.moveTo(subFolder_('小組報告舊版')); } catch (e) { console.error(e); }
+      const g = r['組別'];
+      const archived = `第${cur}次_第${g}組_簡報.pdf`;
+      ds.appendRow([cur, g, String(r['檔案ID'] || ''), archived, r['頁數'], new Date()]);
+      try { const f = DriveApp.getFileById(String(r['檔案ID'])); f.setName(archived); f.moveTo(subFolder_('小組報告舊版')); } catch (e) { console.error(e); }
     });
     clear(SH.peer); clear(SH.finals); clear(SH.reports); if (sheet_(SH.reasons)) clear(SH.reasons);
     setSetting_('目前互評次數', String(cur + 1));
@@ -376,19 +438,29 @@ function snapshot_(sess) {
   const R = roster_();
   const me = isT ? null : R.find(x => x.id === sess.id);
   const sameGroup = id => { const x = R.find(r => r.id === id); return me && x && x.group === me.group; };
-  const snap = { students: R.map(s => publicStudent_(s, isT || (me && s.id === me.id))), versions: {}, drafts: {},
-    pdfs: {}, peer: {}, finals: {}, tEssay: {}, tGroup: {}, settings: publicSettings_(isT), brief: brief_(), history: history_() };
+  const cur = curAid_();
+  const snap = { students: R.map(s => publicStudent_(s, isT || (me && s.id === me.id))), versions: {}, drafts: {}, past: {},
+    pdfs: {}, peer: {}, finals: {}, tEssay: {}, tGroup: {}, checks: {}, decks: {},
+    settings: publicSettings_(isT), brief: brief_(), history: historyFor_(isT),
+    myScore: null, peerBoard: peerBoardFor_(sess) };
+  const bucket = aid => {
+    if (aid === cur) return snap;
+    if (!snap.past[aid]) snap.past[aid] = { versions: {}, drafts: {} };
+    return snap.past[aid];
+  };
 
   rows_(SH.essays).sort((a, b) => a['版本'] - b['版本']).forEach(r => {
     const id = String(r['學號']);
     if (!isT && !sameGroup(id)) return;
     const full = isT || id === me.id;
-    (snap.versions[id] = snap.versions[id] || []).push({ title: full ? String(r['題目']) : '', text: full ? String(r['內文']) : '', at: ms_(r['繳交時間']) });
+    const box = bucket(aidOf_(r));
+    (box.versions[id] = box.versions[id] || []).push({ title: full ? String(r['題目']) : '', text: full ? String(r['內文']) : '', at: ms_(r['繳交時間']) });
   });
   rows_(SH.drafts).forEach(r => {
     const id = String(r['學號']);
-    if (isT || id === me.id) snap.drafts[id] = { title: String(r['題目']), text: String(r['內文']), at: ms_(r['更新時間']) };
-    else if (sameGroup(id)) snap.drafts[id] = { title: '', text: '', at: ms_(r['更新時間']) };
+    const box = bucket(aidOf_(r));
+    if (isT || id === me.id) box.drafts[id] = { title: String(r['題目']), text: String(r['內文']), at: ms_(r['更新時間']) };
+    else if (sameGroup(id)) box.drafts[id] = { title: '', text: '', at: ms_(r['更新時間']) };
   });
   rows_(SH.reports).forEach(r => {
     snap.pdfs[Number(r['組別'])] = { kind: 'pdf', name: String(r['檔名']), orig: String(r['原始檔名']), pages: Number(r['頁數']) || null, at: ms_(r['上傳時間']), remote: true };
@@ -422,6 +494,25 @@ function snapshot_(sess) {
     const o = { score: Number(r['分數']), comment: String(r['評語'] || '') };
     if (r['類型'] === '個人') snap.tEssay[String(r['對象'])] = o; else snap.tGroup[Number(r['對象'])] = o;
   });
+  rows_(SH.checks).forEach(r => {
+    const yes = v => String(v) === '是';
+    snap.checks[Number(r['組別'])] = { case: yes(r['案例報告']), plan: yes(r['修行計劃']), action: yes(r['行動學習']) };
+  });
+  rows_(SH.decks).forEach(r => {
+    const round = Number(r['次數']) || 1;
+    (snap.decks[round] = snap.decks[round] || {})[Number(r['組別'])] = { kind: 'pdf', name: String(r['檔名'] || ''), pages: Number(r['頁數']) || null, at: ms_(r['封存時間']), remote: true, round };
+  });
+  // 成績：學員永遠只拿自己的分數，而且要等老師打開「公布成績」。備註不回傳。
+  if (isT) {
+    snap.scoreRows = rows_(SH.scores).filter(r => String(r['學號'] || '').trim()).map(r => ({
+      assignment: String(r['作業'] || ''), id: String(r['學號']).trim().toUpperCase(), name: String(r['姓名'] || ''),
+      score: String(r['分數'] ?? ''), note: String(r['備註'] || '')
+    }));
+  } else if (settings_().gradesOn && me) {
+    snap.myScore = rows_(SH.scores).filter(r => String(r['學號']).trim().toUpperCase() === me.id).map(r => ({
+      assignment: String(r['作業'] || ''), score: String(r['分數'] ?? '')
+    }));
+  }
   return snap;
 }
 
@@ -445,15 +536,18 @@ function sendReminders() {
   const key = `remind_${dueDay}_${daysLeft}`;
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty(key)) return; // 同一天不重複寄
-  const done = {}; rows_(SH.essays).forEach(r => { done[String(r['學號'])] = 1; });
+  const aid = curAid_(), done = {};
+  rows_(SH.essays).forEach(r => { if (aidOf_(r) === aid) done[String(r['學號'])] = 1; });
   const todo = roster_().filter(s => !done[s.id] && s.email);
+  const which = aid === 1 ? '個人反思心得' : '第二次課後作業的個人反思';
   todo.forEach(s => {
     try {
       MailApp.sendEmail({
         to: s.email,
-        subject: `【提醒】個人反思心得還有 ${daysLeft} 天截止`,
+        subject: `【提醒】${which}還有 ${daysLeft} 天截止`,
         htmlBody: `<p>${esc_(s.name)} 同學你好：</p>
-          <p>個人反思心得將在 <b>${fmt_(new Date(S.deadline))}</b> 截止，系統顯示你還沒有繳交。</p>
+          <p>${esc_(which)}將在 <b>${fmt_(new Date(S.deadline))}</b> 截止，系統顯示你還沒有繳交。</p>
+          <p>小組的案例報告、修行計劃、行動學習請繳到學校 e-learning，不在這個系統上傳。這個系統只收個人反思。</p>
           <p>登入系統直接打字即可，會自動排版成 A4：<br><a href="${ScriptApp.getService().getUrl()}">${ScriptApp.getService().getUrl()}</a></p>
           <p>帳號是學號，密碼是手機號碼。</p>
           <p style="color:#888">${esc_(getSetting_('寄件人名稱') || '')}</p>`,
@@ -502,12 +596,34 @@ function setSetting_(k, v) {
   const sh = sheet_(SH.settings); const r = findRow_(sh, row => row[0] === k);
   if (r) sh.getRange(r, 2).setValue(v); else sh.appendRow([k, v, '']);
 }
+function curAid_() { const n = Number(getSetting_('目前作業')); return n === 1 ? 1 : 2; }
+// 個人作業、草稿的「作業」欄：空白或沒有這一欄＝第一次（舊資料），2＝第二次
+function aidOf_(r) {
+  if (!r || r['作業'] === '' || r['作業'] == null) return 1;
+  const s = String(r['作業']).trim();
+  if (s === '2' || s === '第二次' || s.indexOf('第二次') === 0) return 2;
+  return 1;
+}
+function aidFromCells_(row, col) {
+  if (col < 0 || !row || col >= row.length || row[col] === '' || row[col] == null) return 1;
+  return aidOf_({ '作業': row[col] });
+}
+function ensureHeader_(sh, name) {
+  const n = Math.max(1, sh.getLastColumn());
+  const have = sh.getRange(1, 1, 1, n).getValues()[0].map(x => String(x));
+  const idx = have.indexOf(name);
+  if (idx >= 0) return idx;
+  const at = have.filter(String).length + 1;
+  sh.getRange(1, at).setValue(name).setFontWeight('bold').setBackground('#e3efec');
+  return at - 1;
+}
 function settings_() {
   const d = getSetting_('截止時間').replace(/\//g, '-');
   const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
   const deadline = m ? Date.parse(`${m[1]}-${('0' + m[2]).slice(-2)}-${('0' + m[3]).slice(-2)}T${('0' + (m[4] || 23)).slice(-2)}:${m[5] || '00'}:00+08:00`) : Date.now() + 7 * 864e5;
   return { deadline, peerOn: getSetting_('組間互評') !== '關', remindOn: getSetting_('自動提醒信') !== '關',
-    peerRound: Number(getSetting_('目前互評次數')) || 2, peerRounds: Number(getSetting_('全學期互評次數')) || 3 };
+    peerRound: Number(getSetting_('目前互評次數')) || 2, peerRounds: Number(getSetting_('全學期互評次數')) || 3,
+    gradesOn: getSetting_('公布成績') === '開', peer2pub: getSetting_('公開第2次互評結果') === '開', assignment: curAid_() };
 }
 function publicSettings_(isT) {
   const o = settings_();
@@ -521,11 +637,32 @@ function showTeacherLink() {
   if (!getSetting_('老師專用連結金鑰')) setSetting_('老師專用連結金鑰', newKey_());
   safeAlert_('老師專用連結（只傳給老師本人）：\n\n' + ScriptApp.getService().getUrl() + '?k=' + getSetting_('老師專用連結金鑰') + '\n\n要讓舊連結失效：在「設定」分頁清空「老師專用連結金鑰」再按一次這個選單。');
 }
-// 已結束的互評（只有小組層級：名次、分數、評語），每個人都能看
+// 已結束的互評（只有小組層級：名次、分數、評語）
 function history_() {
   const h = {};
   rows_(SH.history).forEach(r => { try { h[Number(r['次數'])] = Object.assign({ title: String(r['名稱']) }, JSON.parse(r['結果（系統用，請不要手改）'])); } catch (e) {} });
   return h;
+}
+// 學員拿不到第 2 次的評分明細（誰給誰幾分、評語）。公開後改走 peerBoardFor_，只有平均和自己那組的評語。
+function historyFor_(isT) {
+  const h = history_();
+  if (isT) return h;
+  const o = {};
+  Object.keys(h).forEach(k => { if (Number(k) !== 2) o[k] = h[k]; });
+  return o;
+}
+// 公開第 2 次互評之後：各組平均分數與名次給所有已登入的人；評語只給該組組員，不附評分組。
+function peerBoardFor_(sess) {
+  if (!settings_().peer2pub) return null;
+  const R = history_()[2];
+  if (!R || !R.ranks) return null;
+  const groups = ranking_(R).map((x, i) => ({ g: x.t, avgRank: Math.round(x.avgRank * 100) / 100, avgScore: Math.round(x.avgScore * 10) / 10, place: i + 1 }));
+  const comments = [];
+  if (sess && sess.role === 'student' && R.comments) {
+    const me = roster_().find(s => s.id === sess.id);
+    if (me) GROUPS.forEach(g => { const c = R.comments[g] && R.comments[g][me.group]; if (c) comments.push(String(c)); });
+  }
+  return { round: 2, groups, comments };
 }
 function finalsResult_() {
   const R = { ranks: {}, scores: {}, comments: {}, overall: {}, best: {}, worst: {}, at: {} };
@@ -549,7 +686,7 @@ function ranking_(R) {
 }
 
 // ================= 自動通知老師 =================
-// 七組都上傳簡報、七組都送出小組互評時各寄一次（每一次互評各一次）
+// 各組都上傳簡報、各組都送出小組互評時各寄一次（每一次互評各一次）
 function notifyTeacher_(kind) {
   const to = getSetting_('老師通知信箱'); if (!to) return;
   const round = settings_().peerRound, key = `notify_${kind}_r${round}`;
@@ -562,16 +699,16 @@ function notifyTeacher_(kind) {
     const folder = subFolder_('小組報告');
     to.split(/[,，\s]+/).filter(Boolean).forEach(e => { try { folder.addViewer(e); } catch (err) { console.error('share', e, err); } });
     const list = GROUPS.map(g => { const f = DriveApp.getFileById(reportsMap_()[g].fileId); return `<li><a href="${f.getUrl()}">${esc_(f.getName())}</a></li>`; }).join('');
-    subject = `【ASTM】七組簡報都已上傳（第 ${round} 次）`;
-    html = `<p>老師您好：</p><p>七組的小組簡報都已經上傳完成，可以開始看各組報告了。</p>
+    subject = `【ASTM】${GROUPS.length} 組簡報都已上傳（第 ${round} 次）`;
+    html = `<p>老師您好：</p><p>${GROUPS.length} 組的小組簡報都已經上傳完成，可以開始看各組報告了。</p>
       <p><b>雲端資料夾：</b><a href="${folder.getUrl()}">小組報告</a></p><ul>${list}</ul>
       <p>也可以登入作業系統的「小組報告評分」直接看並評分：<br><a href="${url}">${url}</a></p>`;
   } else {
     const R = finalsResult_();
     if (!GROUPS.every(g => R.ranks[g])) return;
     const rows = ranking_(R).map((x, i) => `<tr><td style="padding:4px 12px">第 ${i + 1} 名</td><td style="padding:4px 12px">第 ${x.t} 組</td><td style="padding:4px 12px;text-align:right">平均名次 ${Math.round(x.avgRank * 100) / 100}</td><td style="padding:4px 12px;text-align:right">平均 ${Math.round(x.avgScore * 10) / 10} 分</td></tr>`).join('');
-    subject = `【ASTM】七組都已送出第 ${round} 次小組互評`;
-    html = `<p>老師您好：</p><p>七組都已經送出第 ${round} 次小組互評，綜合排名如下（依各組給的名次取平均，數字越小越好）：</p>
+    subject = `【ASTM】${GROUPS.length} 組都已送出第 ${round} 次小組互評`;
+    html = `<p>老師您好：</p><p>${GROUPS.length} 組都已經送出第 ${round} 次小組互評，綜合排名如下（依各組給的名次取平均，數字越小越好）：</p>
       <table style="border-collapse:collapse;border:1px solid #ddd">${rows}</table>
       <p>各組給的名次、分數與評語，請登入作業系統的「互評結果」查看：<br><a href="${url}">${url}</a></p>`;
   }

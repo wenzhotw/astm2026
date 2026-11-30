@@ -28,6 +28,7 @@ await page.goto(file);
 // 1. 不登入就能看首頁和作業說明
 ok(await page.isVisible("[data-cdh]"), "公開首頁有大倒數");
 ok(await page.isVisible(".brief h1") && !(await page.isVisible('[data-tab="brief"]')), "首頁就是作業說明，不用登入就能看");
+ok((await page.innerText("body")).includes("第二次領袖營課後作業") && (await page.innerText("[data-cdh]")).includes("2026/12/28"), "首頁有第二次作業全文和 12/28 倒數");
 
 // 2. 點寫心得會要求登入，登入後直接到我的作業
 await page.click('[data-go="essay"]');
@@ -44,6 +45,13 @@ await page.fill("#etitle", "測試題目"); await page.fill("#etext", "第一段
 const meta = await page.innerText("#pages .meta");
 ok(meta.includes("114900002") && meta.includes("第 1 組") && !meta.includes("學號："), "頁首只顯示學號、組別、姓名");
 ok((await page.textContent("#fsinfo")).includes("14 pt"), "短文用 14pt");
+await page.click('[data-tab="feedback"]');
+ok((await page.innerText("main")).includes("79") && !(await page.innerText("main")).includes("示範用備註"), "成績頁只顯示自己的分數，不顯示備註");
+await page.click('[data-tab="hist"]');
+ok((await page.innerText("main")).includes("第一次"), "歷史紀錄看得到第一次作業");
+await page.click('[data-tab="gcheck"]');
+ok((await page.innerText("main")).includes("e-learning") && (await page.locator("[data-ck]").count()) === 0, "小組作業導向 e-learning，組員不能勾選");
+await page.click('[data-tab="essay"]');
 
 // 4. 超過兩頁會被擋
 await page.fill("#etext", Array(30).fill("測".repeat(90)).join("\n")); await page.waitForTimeout(600);

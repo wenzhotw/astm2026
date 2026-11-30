@@ -108,7 +108,7 @@ function bindXxx(){ $("#btn").onclick = ...; }     // 畫面放進 DOM 之後才
 | `versions[學號]` | `[{title,text,at}]` | **目前這一次**（第二次）已繳交的版本。試算表「作業」欄是 `2`，v1 從這一次重新算 |
 | `drafts[學號]` | `{title,text,at}` | 目前這一次的草稿 |
 | `past[1]` | `{versions,drafts}` | 第一次。試算表「作業」欄空白的舊列算第一次，不會被第二次蓋掉 |
-| `checks[組別]` | `{case,plan,action}` | 第二次小組三項有沒有繳到 e-learning。只有勾選，沒有檔案 |
+| `gfiles[組別]` | `{case,plan,action}` 各為檔案資料或沒有 | 第二次小組三項。跟 `pdfs`（第一次簡報）分開。別組看得到上傳人和時間，看不到檔名 |
 | `myScore` | `[{assignment,score}]` 或 null | 學員自己的成績。未公布是 null。沒有備註、沒有別人的分數 |
 | `decks[次數][組別]` | 簡報中繼資料 | 結束互評時封存的簡報，還可以下載 |
 | `essays[學號]` | `{title,text,at,status,v}` | 衍生資料：最新版本或草稿。改了 versions／drafts 後一定要呼叫 `syncEssay(學號)` |
@@ -123,7 +123,7 @@ function bindXxx(){ $("#btn").onclick = ...; }     // 畫面放進 DOM 之後才
 ## 5.5 正式模式（Apps Script）怎麼運作
 
 - 每個會改資料的動作都長這樣：`if(BACKEND){ await call("後端函式", 參數) } else { 直接改 DB }`。新增功能時兩條路都要寫。
-- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`getDeck`、`setCheck`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。
+- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`getDeck`、`uploadGroupItem`、`getGroupFile`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。第二次小組檔不要寫進 `uploadReport`。
 - 權限檢查一律在後端：`student_()`、`teacher_()`、組長判斷、互評開關、七組都上傳才能送出等。前端隱藏按鈕只是介面。
 - `snapshot_(sess)` 決定前端拿得到什麼：學員只拿得到全班姓名與組別、自己的作業全文、同組的繳交狀態與互評、本組小組評分；成績公布後才多自己的分數。老師拿全部（含成績備註）。**手機號碼永遠不回傳。** 新增欄位時要想清楚誰該看到。
 - 登入用 `CacheService` 存 6 小時的 token，前端存在 `sessionStorage`，重新整理不會登出。

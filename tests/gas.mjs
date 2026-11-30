@@ -203,16 +203,35 @@ ok(mails.length - before === 41, "同一天不重複寄");
   G2.ctx.setup();
   ok(f.data[0].length === 12 && f.data[0][11] === "最後一名理由" && s2.data.some(r => r[0] === "老師專用連結金鑰" && r[1]), "舊版試算表再跑一次初始化，會補上新欄位和金鑰"); }
 
-// 第二次：小組只勾選、成績只回自己的、舊列仍是第一次
+// 第二次小組三項：獨立上傳，不進第一次簡報
 { const member = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
-  const leader = ctx.api("login", null, { id: "114900001", pw: "0900000001" }).token;
   const teacher = ctx.api("teacherLogin", null, { id: "teacher", pw: "pw5678" }).token;
-  ok(ctx.api("setCheck", member, { item: "case", on: true }).error, "組員不能勾選小組繳交");
-  ok(ctx.api("setCheck", leader, { item: "case", on: true }).ok, "組長可以勾自己的組");
-  ok(ctx.api("setCheck", leader, { g: 2, item: "plan", on: true }).error, "組長不能勾別組");
-  ok(ctx.api("setCheck", teacher, { g: 3, item: "action", on: true }).ok, "老師可以代勾任何一組");
-  const chk = ctx.api("refresh", member, {}).snapshot.checks;
-  ok(chk[1].case === true && !chk[1].plan && chk[3].action === true, "組員看得到勾選狀態");
+  const beforeReports = rowsOf("小組報告").length;
+  ok(ctx.api("uploadGroupItem", member, { g: 2, item: "case", orig: "x.pdf", data: tinyPdf }).error, "不能幫別組上傳");
+  ok(ctx.api("uploadGroupItem", member, { item: "case", orig: "a.xlsx", data: tinyPdf }).error, "案例報告不收 Excel");
+  const up = ctx.api("uploadGroupItem", member, { item: "case", orig: "案例.pdf", pages: 4, data: tinyPdf });
+  ok(up.ok && up.mailed && up.email === "student02@example.com", "組員可以上傳自己組的案例報告，並寄確認信");
+  const head = sheets.get("小組繳交").data[0];
+  const row = rowsOf("小組繳交").find(r => r[0] === 1);
+  const idCol = head.indexOf("案例報告檔案ID");
+  ok(row && row[head.indexOf("案例報告")] === "是" && row[idCol] && row[head.indexOf("案例報告上傳人")] === "李佳穎", "小組繳交記下檔案，舊的是否欄標成已有檔");
+  const saved = [...files.values()].find(f => f.id === row[idCol]);
+  ok(saved && saved.folder.name === "案例報告" && saved.folder.parent.name === "第1組" && saved.folder.parent.parent.name === "第二次小組作業", "檔案在第二次小組作業／第 1 組／案例報告，不進第一次簡報資料夾");
+  ok(rowsOf("小組報告").length === beforeReports && ctx.api("refresh", member, {}).snapshot.pdfs[2], "上傳第二次小組檔不會改到第一次簡報");
+  const oldId = row[idCol];
+  ok(ctx.api("uploadGroupItem", member, { item: "case", orig: "案例2.pdf", pages: 5, data: tinyPdf }).ok, "截止前可以重新上傳");
+  const againRow = rowsOf("小組繳交").find(r => r[0] === 1);
+  ok(againRow[idCol] !== oldId, "重新上傳換成新檔");
+  const oldFile = [...files.values()].find(f => f.id === oldId);
+  ok(oldFile && oldFile.folder.name === "舊版" && oldFile.name.includes("被取代"), "舊檔移到該項目的舊版資料夾");
+  ok(ctx.api("getGroupFile", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, { g: 1, item: "case" }).error, "別組不能下載這個檔");
+  ok(ctx.api("getGroupFile", member, { g: 1, item: "case" }).data, "同組可以下載");
+  ok(ctx.api("uploadGroupItem", teacher, { g: 3, item: "plan", orig: "修行.xlsx", data: tinyPdf }).ok, "老師可以代一組上傳");
+  sheets.get("小組繳交").appendRow([5, "是", "否", "否", "舊勾選", new Date()]);
+  const snap = ctx.api("refresh", member, {}).snapshot;
+  ok(snap.gfiles[1].case.by === "李佳穎" && snap.gfiles[1].case.orig && !snap.gfiles[5], "只有真的有檔案才算繳交，舊的勾選不會變成檔案");
+  const other = ctx.api("refresh", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, {}).snapshot;
+  ok(other.gfiles[1].case.by === "李佳穎" && !other.gfiles[1].case.orig, "別組看得到誰上傳、何時上傳，看不到檔名");
   sheets.get("成績").appendRow(["第一次個人反思", "114900002", "李佳穎", "61", "TA-ONLY-NOTE-XYZ"]);
   sheets.get("成績").appendRow(["第一次個人反思", "114900007", "吳承翰", "59", "OTHER-NOTE-XYZ"]);
   const hidden = ctx.api("refresh", member, {}).snapshot;
@@ -227,9 +246,9 @@ ok(mails.length - before === 41, "同一天不重複寄");
   ok(!JSON.stringify(again.versions).includes("第一次的正文不可外洩"), "舊列不會混進第二次的作業");
   const mate = ctx.api("refresh", ctx.api("login", null, { id: "114900003", pw: "0900000003" }).token, {}).snapshot;
   ok(!JSON.stringify(mate.past).includes("不可外洩") && !JSON.stringify(mate.versions).includes("不可外洩"), "同組也看不到第一次的內文");
-  const other = ctx.api("refresh", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, {}).snapshot;
-  ok(!JSON.stringify(other.past || {}).includes("不可外洩") && !JSON.stringify(other.versions || {}).includes("不可外洩"), "別組看不到這篇作業");
-  ok((other.myScore || []).map(x => x.score).join(",") === "59" && !JSON.stringify(other).includes("TA-ONLY-NOTE"), "別組公布後只看得到自己的分數，沒有備註"); }
+  const outsider = ctx.api("refresh", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, {}).snapshot;
+  ok(!JSON.stringify(outsider.past || {}).includes("不可外洩") && !JSON.stringify(outsider.versions || {}).includes("不可外洩"), "別組看不到這篇作業");
+  ok((outsider.myScore || []).map(x => x.score).join(",") === "59" && !JSON.stringify(outsider).includes("TA-ONLY-NOTE"), "別組公布後只看得到自己的分數，沒有備註"); }
 
 // 結束第 2 次互評
 { const tt = ctx.api("teacherLogin", null, { id: "teacher", pw: "pw5678" }).token;

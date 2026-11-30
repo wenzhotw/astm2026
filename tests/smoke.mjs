@@ -50,7 +50,7 @@ ok((await page.innerText("main")).includes("79") && !(await page.innerText("main
 await page.click('[data-tab="hist"]');
 ok((await page.innerText("main")).includes("第一次"), "歷史紀錄看得到第一次作業");
 await page.click('[data-tab="gcheck"]');
-ok((await page.innerText("main")).includes("e-learning") && (await page.locator("[data-ck]").count()) === 0, "小組作業導向 e-learning，組員不能勾選");
+ok(!(await page.innerText("body")).includes("e-learning") && (await page.locator("[data-gup]").count()) === 3, "小組三項在本系統上傳，組員看得到三個上傳按鈕");
 await page.click('[data-tab="essay"]');
 
 // 4. 超過兩頁會被擋

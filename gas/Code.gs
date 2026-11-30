@@ -36,7 +36,10 @@ const HEAD = {
   settings: ['項目', '值', '說明'],
   history: ['次數', '名稱', '結果（系統用，請不要手改）', '封存時間'],
   scores: ['作業', '學號', '姓名', '分數', '備註'],
-  checks: ['組別', '案例報告', '修行計劃', '行動學習', '更新人', '更新時間'],
+  checks: ['組別', '案例報告', '修行計劃', '行動學習', '更新人', '更新時間',
+    '案例報告檔案ID', '案例報告檔名', '案例報告原始檔名', '案例報告上傳人', '案例報告時間', '案例報告頁數',
+    '修行計劃檔案ID', '修行計劃檔名', '修行計劃原始檔名', '修行計劃上傳人', '修行計劃時間',
+    '行動學習檔案ID', '行動學習檔名', '行動學習原始檔名', '行動學習上傳人', '行動學習時間', '行動學習頁數'],
   decks: ['次數', '組別', '檔案ID', '檔名', '頁數', '封存時間']
 };
 const DEFAULT_SETTINGS = [
@@ -110,9 +113,11 @@ function setup() {
     const root = base.createFolder('ASTM2026 作業檔案');
     root.createFolder('個人作業'); root.createFolder('小組報告'); root.createFolder('小組報告舊版');
     root.createFolder('第二次個人作業');
+    root.createFolder('第二次小組作業');
     setSetting_('檔案資料夾ID', root.getId());
   }
-  try { if (getSetting_('檔案資料夾ID')) subFolder_('第二次個人作業'); } catch (e) { console.error(e); }
+  try { if (getSetting_('檔案資料夾ID')) { subFolder_('第二次個人作業'); subFolder_('第二次小組作業'); } } catch (e) { console.error(e); }
+  migrateBrief_();
   const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
   safeAlert_('初始化完成！\n\n下一步：\n1. 到「學生名單」分頁匯入名單\n2. 到「設定」分頁改老師密碼和截止時間\n3. 選單「ASTM 系統 → ② 檢查名單」');
@@ -369,29 +374,93 @@ const H = {
     return { ok: true, snapshot: snapshot_(sess) };
   },
 
-  // 第二次小組作業繳到學校 e-learning，這裡只登記三項有沒有交。組長勾自己的組，老師可勾任何一組。
-  setCheck(p, sess) {
-    const key = String(p.item || '');
-    const idx = { case: 1, plan: 2, action: 3 }[key];
-    if (!idx) return { error: '沒有這個項目' };
-    let g, who;
-    if (sess.role === 'teacher') { teacher_(sess); g = Number(p.g); who = '老師'; }
+  // 第二次小組三項：跟第一次簡報無關，另外存檔。組內任何人可上傳，老師可代傳。
+  uploadGroupItem(p, sess) {
+    const spec = gitem_(p.item);
+    if (!spec) return { error: '沒有這個項目' };
+    if (!p.data) return { error: '沒有收到檔案' };
+    let g, who, email;
+    if (sess.role === 'teacher') { teacher_(sess); g = Number(p.g); who = '老師'; email = ''; }
     else {
       const s = student_(sess);
-      if (!s.leader) return { error: '只有組長可以勾選，或請老師代勾' };
-      g = s.group; who = s.name;
-      if (p.g != null && p.g !== '' && Number(p.g) !== g) return { error: '只能勾選自己的組' };
+      g = s.group; who = s.name; email = s.email;
+      if (p.g != null && p.g !== '' && Number(p.g) !== g) return { error: '只能上傳自己組的檔案' };
     }
     if (GROUPS.indexOf(g) < 0) return { error: '組別不正確' };
-    const on = !!p.on;
+    const orig = String(p.orig || '檔案');
+    const ext = (orig.split('.').pop() || '').toLowerCase();
+    if (spec.exts.indexOf(ext) < 0) return { error: '這個項目請上傳 ' + spec.exts.join('、') };
+    const bytes = Utilities.base64Decode(p.data);
+    if (bytes.length > 20 * 1024 * 1024) return { error: '檔案超過 20 MB' };
     return withLock_(() => {
       const sh = sheet_(SH.checks) || makeSheet_('checks');
-      const r = findRow_(sh, row => Number(row[0]) === g);
-      const cur = r ? sh.getRange(r, 1, 1, 6).getValues()[0] : [g, '否', '否', '否', '', ''];
-      cur[0] = g; cur[idx] = on ? '是' : '否'; cur[4] = who; cur[5] = new Date();
-      if (r) sh.getRange(r, 1, 1, 6).setValues([cur]); else sh.appendRow(cur);
-      return { ok: true, snapshot: snapshot_(sess) };
+      const r0 = findRow_(sh, row => Number(row[0]) === g);
+      const oldId = r0 ? String(getByHeader_(sh, r0, spec.id) || '') : '';
+      if (oldId) {
+        try {
+          const old = DriveApp.getFileById(oldId);
+          const stamp = Utilities.formatDate(new Date(), TZ, 'MMdd_HHmm');
+          old.setName(String(old.getName()).replace(/(\.[^.]+)$/, '_' + stamp + '被取代$1'));
+          old.moveTo(folderPath_(['第二次小組作業', '第' + g + '組', spec.label, '舊版']));
+        } catch (e) { console.error(e); }
+      }
+      const fname = '第' + g + '組_' + spec.label + '.' + ext;
+      const blob = Utilities.newBlob(bytes, mimeOf_(ext), fname);
+      const file = folderPath_(['第二次小組作業', '第' + g + '組', spec.label]).createFile(blob);
+      const now = new Date();
+      if (!r0) sh.appendRow([g, '', '', '', who, now]);
+      const row = r0 || sh.getLastRow();
+      setByHeader_(sh, row, '組別', g);
+      setByHeader_(sh, row, spec.yes, '是');
+      setByHeader_(sh, row, '更新人', who);
+      setByHeader_(sh, row, '更新時間', now);
+      setByHeader_(sh, row, spec.id, file.getId());
+      setByHeader_(sh, row, spec.name, fname);
+      setByHeader_(sh, row, spec.orig, orig);
+      setByHeader_(sh, row, spec.by, who);
+      setByHeader_(sh, row, spec.at, now);
+      if (spec.pages) setByHeader_(sh, row, spec.pages, p.pages ? Number(p.pages) : '');
+      const late = now.getTime() > settings_().deadline;
+      let mailed = false, to = email;
+      if (!to) {
+        const bits = [];
+        const lead = leaderEmail_(g); if (lead) bits.push(lead);
+        String(getSetting_('老師通知信箱') || '').split(/[,，\s]+/).filter(Boolean).forEach(e => bits.push(e));
+        to = bits.join(',');
+      }
+      try {
+        if (to) {
+          MailApp.sendEmail({
+            to: to,
+            subject: '【作業繳交確認】第' + g + '組 ' + spec.label,
+            htmlBody: '<p>' + esc_(who) + ' 已上傳第 ' + g + ' 組的' + esc_(spec.label) + '。</p>'
+              + '<p>檔名：' + esc_(fname) + '（原始檔名 ' + esc_(orig) + '）<br>時間：' + fmt_(now) + (late ? '（已過截止時間，標為遲交）' : '') + '</p>'
+              + '<p>需要更換的話，請在截止前再上傳一次，系統會留下舊檔。</p>'
+              + '<p style="color:#888">' + esc_(getSetting_('寄件人名稱') || '') + '</p>',
+            name: getSetting_('寄件人名稱') || APP_TITLE,
+            attachments: [blob]
+          });
+          mailed = true;
+        }
+      } catch (e) { console.error('group mail', e); }
+      return { ok: true, mailed: mailed, email: to, late: late, snapshot: snapshot_(sess) };
     });
+  },
+
+  getGroupFile(p, sess) {
+    if (!sess) return { error: '請先登入' };
+    const spec = gitem_(p.item);
+    if (!spec) return { error: '沒有這個項目' };
+    const g = Number(p.g);
+    if (sess.role !== 'teacher') {
+      const s = student_(sess);
+      if (s.group !== g) return { error: '只能下載自己組的檔案' };
+    }
+    const row = rows_(SH.checks).find(r => Number(r['組別']) === g);
+    const id = row && row[spec.id];
+    if (!id) return { error: '這項還沒上傳' };
+    const blob = DriveApp.getFileById(String(id)).getBlob();
+    return { data: Utilities.base64Encode(blob.getBytes()), name: String((row && row[spec.name]) || blob.getName()) };
   },
 
   // 已封存的小組簡報（結束互評後仍可下載）。進行中的簡報仍走 getReport。
@@ -440,7 +509,7 @@ function snapshot_(sess) {
   const sameGroup = id => { const x = R.find(r => r.id === id); return me && x && x.group === me.group; };
   const cur = curAid_();
   const snap = { students: R.map(s => publicStudent_(s, isT || (me && s.id === me.id))), versions: {}, drafts: {}, past: {},
-    pdfs: {}, peer: {}, finals: {}, tEssay: {}, tGroup: {}, checks: {}, decks: {},
+    pdfs: {}, peer: {}, finals: {}, tEssay: {}, tGroup: {}, gfiles: {}, decks: {},
     settings: publicSettings_(isT), brief: brief_(), history: historyFor_(isT),
     myScore: null, peerBoard: peerBoardFor_(sess) };
   const bucket = aid => {
@@ -495,8 +564,16 @@ function snapshot_(sess) {
     if (r['類型'] === '個人') snap.tEssay[String(r['對象'])] = o; else snap.tGroup[Number(r['對象'])] = o;
   });
   rows_(SH.checks).forEach(r => {
-    const yes = v => String(v) === '是';
-    snap.checks[Number(r['組別'])] = { case: yes(r['案例報告']), plan: yes(r['修行計劃']), action: yes(r['行動學習']) };
+    const g = Number(r['組別']);
+    if (!g) return;
+    const own = isT || (me && me.group === g);
+    const one = spec => {
+      const id = r[spec.id];
+      if (!id) return null;
+      return { name: own ? String(r[spec.name] || '') : '', orig: own ? String(r[spec.orig] || '') : '', by: String(r[spec.by] || ''), at: ms_(r[spec.at]), pages: spec.pages && r[spec.pages] !== '' && r[spec.pages] != null ? Number(r[spec.pages]) : null };
+    };
+    const o = { case: one(gitem_('case')), plan: one(gitem_('plan')), action: one(gitem_('action')) };
+    if (o.case || o.plan || o.action) snap.gfiles[g] = o;
   });
   rows_(SH.decks).forEach(r => {
     const round = Number(r['次數']) || 1;
@@ -547,7 +624,7 @@ function sendReminders() {
         subject: `【提醒】${which}還有 ${daysLeft} 天截止`,
         htmlBody: `<p>${esc_(s.name)} 同學你好：</p>
           <p>${esc_(which)}將在 <b>${fmt_(new Date(S.deadline))}</b> 截止，系統顯示你還沒有繳交。</p>
-          <p>小組的案例報告、修行計劃、行動學習請繳到學校 e-learning，不在這個系統上傳。這個系統只收個人反思。</p>
+          <p>小組的案例報告、修行計劃、行動學習也請在同一個系統的「小組繳交」上傳。這三項跟第一次的小組簡報是分開的。</p>
           <p>登入系統直接打字即可，會自動排版成 A4：<br><a href="${ScriptApp.getService().getUrl()}">${ScriptApp.getService().getUrl()}</a></p>
           <p>帳號是學號，密碼是手機號碼。</p>
           <p style="color:#888">${esc_(getSetting_('寄件人名稱') || '')}</p>`,
@@ -723,6 +800,51 @@ function rootFolder_() { return DriveApp.getFolderById(getSetting_('檔案資料
 function subFolder_(name, child) {
   const pick = (parent, n) => { const it = parent.getFoldersByName(n); return it.hasNext() ? it.next() : parent.createFolder(n); };
   const f = pick(rootFolder_(), name); return child ? pick(f, child) : f;
+}
+function folderPath_(parts) {
+  const pick = (parent, n) => { const it = parent.getFoldersByName(n); return it.hasNext() ? it.next() : parent.createFolder(n); };
+  return parts.reduce((f, n) => pick(f, n), rootFolder_());
+}
+function gitem_(key) {
+  const all = {
+    case: { label: '案例報告', exts: ['pdf', 'ppt', 'pptx'], yes: '案例報告', id: '案例報告檔案ID', name: '案例報告檔名', orig: '案例報告原始檔名', by: '案例報告上傳人', at: '案例報告時間', pages: '案例報告頁數' },
+    plan: { label: '修行計劃', exts: ['pdf', 'ppt', 'pptx', 'xls', 'xlsx'], yes: '修行計劃', id: '修行計劃檔案ID', name: '修行計劃檔名', orig: '修行計劃原始檔名', by: '修行計劃上傳人', at: '修行計劃時間', pages: '' },
+    action: { label: '行動學習', exts: ['pdf', 'ppt', 'pptx'], yes: '行動學習', id: '行動學習檔案ID', name: '行動學習檔名', orig: '行動學習原始檔名', by: '行動學習上傳人', at: '行動學習時間', pages: '行動學習頁數' }
+  };
+  return all[String(key || '')] || null;
+}
+function mimeOf_(ext) {
+  return ({ pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })[ext] || 'application/octet-stream';
+}
+function headerCol_(sh, name) {
+  let col = headerMap_(sh)[name];
+  if (col) return col;
+  return ensureHeader_(sh, name) + 1;
+}
+function headerMap_(sh) {
+  const n = Math.max(1, sh.getLastColumn());
+  const h = sh.getRange(1, 1, 1, n).getValues()[0].map(x => String(x));
+  const m = {};
+  h.forEach((k, i) => { if (k) m[k] = i + 1; });
+  return m;
+}
+function setByHeader_(sh, row, name, value) { sh.getRange(row, headerCol_(sh, name)).setValue(value); }
+function getByHeader_(sh, row, name) {
+  const col = headerMap_(sh)[name];
+  return col ? sh.getRange(row, col).getValue() : '';
+}
+function leaderEmail_(g) { const s = roster_().find(x => x.group === g && x.leader); return s ? s.email : ''; }
+// 只有「完全沒改過的上一版預設說明」（小組文字要去別的平台）才清空，老師改過的不覆蓋
+function migrateBrief_() {
+  const j = getSetting_('作業說明');
+  if (!j) return;
+  let b; try { b = JSON.parse(j); } catch (e) { return; }
+  const grp = b && b.grp;
+  if (!grp || grp.external !== true) return;
+  if (b.title !== '第二次領袖營課後作業') return;
+  if (String(grp.text || '').indexOf('e-learning') < 0) return;
+  if (String(b.lead || '').indexOf('e-learning') < 0) return;
+  setSetting_('作業說明', '');
 }
 function upsertGrade_(type, target, score, comment) {
   const sc = Math.round(Number(score)); if (!(sc >= 0 && sc <= 100)) throw new Error('分數要在 0 到 100 之間');

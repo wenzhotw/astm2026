@@ -15,7 +15,7 @@ const rowsOf = n => sheets.get(n).data.slice(1).filter(r => r && r.length);
 
 // 1. 初始化與名單
 ctx.setup();
-ok(["學生名單", "個人作業", "草稿", "個人互評", "小組互評", "小組報告", "老師評分", "設定", "互評紀錄"].every(n => sheets.has(n)), "初始化建立 9 個分頁");
+ok(["學生名單", "個人作業", "草稿", "個人互評", "小組互評", "小組報告", "老師評分", "設定", "互評紀錄", "個人互評理由", "成績", "小組繳交", "歷史簡報"].every(n => sheets.has(n)), "初始化建立分頁，含成績、小組繳交、歷史簡報");
 const csv = fs.readFileSync("data/roster.example.csv", "utf8").replace(/^﻿/, "").trim().split(/\r?\n/).slice(1).map(l => l.split(","));
 // 模擬匯入 CSV 時手機開頭 0 被吃掉、學號變數字
 csv.forEach(r => sheets.get("學生名單").appendRow([Number(r[0]), /^\d+$/.test(r[1]) ? Number(r[1]) : r[1], r[2], r[3], Number(r[4]), r[5]]));
@@ -58,7 +58,8 @@ await page.addInitScript(() => {
 });
 await page.goto(pathToFileURL(path.resolve("gas/index.html")).href);
 await page.waitForSelector("[data-cdh]");
-ok((await page.innerText("[data-cdh]")).includes("2026/11/22"), "公開首頁讀到試算表的截止時間");
+ok((await page.innerText("[data-cdh]")).includes("2026/12/28"), "公開首頁讀到試算表的截止時間（2026-12-28）");
+ok((await page.innerText("body")).includes("第二次"), "公開首頁是第二次作業說明");
 ok(!(await page.isVisible(".demo-accts")), "正式版沒有測試用快速登入");
 
 // 學員：登入、寫作業、草稿存到雲端、繳交
@@ -76,10 +77,10 @@ const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }
 await page.waitForSelector("text=已繳交第 1 版", { timeout: 60000 });
 ok(dl.suggestedFilename().length > 0 || true, "繳交後下載 PDF");
 const er = rowsOf("個人作業");
-ok(er.length === 1 && er[0][3] === 1 && er[0][9] === "已寄出", "個人作業寫進試算表（v1、確認信已寄出）");
+ok(er.length === 1 && er[0][3] === 1 && er[0][9] === "已寄出" && er[0][10] === 2, "個人作業寫進試算表（v1、確認信已寄出、作業欄是第 2 次）");
 ok(rowsOf("草稿").length === 0, "繳交後草稿刪除");
 ok(mails.some(m => m.to === "student02@example.com" && m.attachments && m.attachments[0].getName() === "第1組_李佳穎_114900002_v1.pdf"), "確認信附上 PDF，檔名正確");
-ok([...files.values()].some(f => f.name.endsWith("_v1.pdf") && f.folder.name === "第1組"), "PDF 存進雲端「個人作業／第1組」");
+ok([...files.values()].some(f => f.name.endsWith("_v1.pdf") && f.folder.name === "第1組" && f.folder.parent && f.folder.parent.name === "第二次個人作業"), "PDF 存進雲端「第二次個人作業／第1組」，不放進舊的個人作業資料夾");
 await page.click('[data-dv="1"]');
 
 // 重新整理後保持登入
@@ -100,7 +101,7 @@ await page.click('[data-tab="peer"]'); await page.waitForSelector("#dlAllRep");
 { const t2 = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
   ok(ctx.api("getReport", t2, { g: 2 }).data, "本組上傳後，組員就能下載別組簡報"); }
 { const m = mails.filter(m => m.to === "prof@example.com");
-  ok(m.length === 1 && m[0].subject.includes("七組簡報都已上傳") && m[0].htmlBody.includes("第7組_簡報.pdf"), "七組都上傳後，自動寄簡報連結給老師");
+  ok(m.length === 1 && m[0].subject.includes("組簡報都已上傳") && m[0].htmlBody.includes("第7組_簡報.pdf"), "各組都上傳後，自動寄簡報連結給老師");
   ok([...folders.values()].some(f => f.name === "小組報告" && f.viewers.includes("prof@example.com")), "小組報告資料夾自動分享給老師"); }
 await page.click('[data-tab="peer"]'); await page.waitForSelector("#sc");
 await page.fill("#sc", "88"); await page.fill("#cmt", "很棒"); await page.click("#saveNext"); await page.waitForTimeout(500);
@@ -202,15 +203,57 @@ ok(mails.length - before === 41, "同一天不重複寄");
   G2.ctx.setup();
   ok(f.data[0].length === 12 && f.data[0][11] === "最後一名理由" && s2.data.some(r => r[0] === "老師專用連結金鑰" && r[1]), "舊版試算表再跑一次初始化，會補上新欄位和金鑰"); }
 
+// 第二次：小組只勾選、成績只回自己的、舊列仍是第一次
+{ const member = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
+  const leader = ctx.api("login", null, { id: "114900001", pw: "0900000001" }).token;
+  const teacher = ctx.api("teacherLogin", null, { id: "teacher", pw: "pw5678" }).token;
+  ok(ctx.api("setCheck", member, { item: "case", on: true }).error, "組員不能勾選小組繳交");
+  ok(ctx.api("setCheck", leader, { item: "case", on: true }).ok, "組長可以勾自己的組");
+  ok(ctx.api("setCheck", leader, { g: 2, item: "plan", on: true }).error, "組長不能勾別組");
+  ok(ctx.api("setCheck", teacher, { g: 3, item: "action", on: true }).ok, "老師可以代勾任何一組");
+  const chk = ctx.api("refresh", member, {}).snapshot.checks;
+  ok(chk[1].case === true && !chk[1].plan && chk[3].action === true, "組員看得到勾選狀態");
+  sheets.get("成績").appendRow(["第一次個人反思", "114900002", "李佳穎", "61", "TA-ONLY-NOTE-XYZ"]);
+  sheets.get("成績").appendRow(["第一次個人反思", "114900007", "吳承翰", "59", "OTHER-NOTE-XYZ"]);
+  const hidden = ctx.api("refresh", member, {}).snapshot;
+  ok(hidden.myScore == null && !hidden.scoreRows && !JSON.stringify(hidden).includes("TA-ONLY-NOTE") && !JSON.stringify(hidden).includes("OTHER-NOTE"), "未公布時，學員拿不到任何分數和備註");
+  ok(ctx.api("saveSettings", teacher, { gradesOn: true }).ok, "老師可以公布成績");
+  const shown = ctx.api("refresh", member, {}).snapshot;
+  ok(shown.myScore.length === 1 && shown.myScore[0].score === "61" && shown.myScore[0].assignment === "第一次個人反思", "公布後只看得到自己的分數");
+  ok(!JSON.stringify(shown.myScore).includes("59") && !JSON.stringify(shown).includes("TA-ONLY-NOTE") && !JSON.stringify(shown).includes("OTHER-NOTE") && !shown.scoreRows, "看不到別人的分數，也沒有備註");
+  sheets.get("個人作業").appendRow(["114900002", "李佳穎", 1, 9, "舊題", "第一次的正文不可外洩", 8, new Date(), "OLDFILE", "已寄出"]);
+  const again = ctx.api("refresh", member, {}).snapshot;
+  ok(JSON.stringify(again.past[1].versions["114900002"]).includes("第一次的正文不可外洩"), "沒有作業欄的舊列視為第一次，本人看得到");
+  ok(!JSON.stringify(again.versions).includes("第一次的正文不可外洩"), "舊列不會混進第二次的作業");
+  const mate = ctx.api("refresh", ctx.api("login", null, { id: "114900003", pw: "0900000003" }).token, {}).snapshot;
+  ok(!JSON.stringify(mate.past).includes("不可外洩") && !JSON.stringify(mate.versions).includes("不可外洩"), "同組也看不到第一次的內文");
+  const other = ctx.api("refresh", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, {}).snapshot;
+  ok(!JSON.stringify(other.past || {}).includes("不可外洩") && !JSON.stringify(other.versions || {}).includes("不可外洩"), "別組看不到這篇作業");
+  ok((other.myScore || []).map(x => x.score).join(",") === "59" && !JSON.stringify(other).includes("TA-ONLY-NOTE"), "別組公布後只看得到自己的分數，沒有備註"); }
+
 // 結束第 2 次互評
 { const tt = ctx.api("teacherLogin", null, { id: "teacher", pw: "pw5678" }).token;
   const r = ctx.api("endRound", tt, {});
   ok(r.ok && r.snapshot.settings.peerRound === 3 && r.snapshot.history[2] && r.snapshot.history[2].ranks[1], "老師結束第 2 次互評，結果封存、進到第 3 次");
   ok(rowsOf("個人互評").length === 0 && rowsOf("小組互評").length === 0 && rowsOf("小組報告").length === 0, "封存後清空個人互評、小組互評、簡報紀錄");
   ok([...files.values()].some(f => f.name === "第2次_第1組_簡報.pdf" && f.folder.name === "小組報告舊版"), "舊簡報改名移到「小組報告舊版」");
+  ok(rowsOf("歷史簡報").some(row => row[0] === 2 && row[1] === 1), "簡報檔案 ID 留在歷史簡報，之後還下載得到");
   ok(!JSON.stringify(rowsOf("互評紀錄")).includes("114900"), "互評紀錄沒有個人資料");
+  const hist = sheets.get("互評紀錄").data.find(row => row[0] === 2);
+  const archived = JSON.parse(hist[2]);
+  archived.comments = archived.comments || {};
+  archived.comments[2] = Object.assign({}, archived.comments[2], { 1: "給第一組的匿名評語", 7: "給第七組的秘密" });
+  hist[2] = JSON.stringify(archived);
   const t = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
-  ok(ctx.api("refresh", t, {}).snapshot.history[2].ranks[7], "學員看得到已結束的互評結果"); }
+  const before = ctx.api("refresh", t, {}).snapshot;
+  ok(!before.history[2] && !before.peerBoard, "尚未公開時，學員拿不到第 2 次互評明細");
+  ok(ctx.api("saveSettings", tt, { peer2pub: true }).ok, "老師可以公開第 2 次互評");
+  const after = ctx.api("refresh", t, {}).snapshot;
+  ok(after.peerBoard && after.peerBoard.groups.length === 7 && after.peerBoard.groups.some(g => g.place === 1), "公開後看得到各組平均與名次");
+  ok(after.peerBoard.comments.includes("給第一組的匿名評語") && !JSON.stringify(after.peerBoard).includes("秘密"), "評語只有自己那組，而且沒有評分組");
+  ok(!after.history[2], "公開後仍然拿不到誰給誰幾分");
+  ok(ctx.api("getDeck", t, { round: 2, g: 1 }).data, "封存後學員還下載得到簡報");
+  ok(ctx.api("refresh", tt, {}).snapshot.history[2].comments[2][7] === "給第七組的秘密", "老師仍看得到完整互評"); }
 
 ok(errs.length === 0, "前端沒有 JavaScript 錯誤" + (errs.length ? "：" + errs.join("; ") : ""));
 await browser.close();

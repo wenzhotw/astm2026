@@ -123,7 +123,7 @@ function bindXxx(){ $("#btn").onclick = ...; }     // 畫面放進 DOM 之後才
 ## 5.5 正式模式（Apps Script）怎麼運作
 
 - 每個會改資料的動作都長這樣：`if(BACKEND){ await call("後端函式", 參數) } else { 直接改 DB }`。新增功能時兩條路都要寫。
-- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`getDeck`、`uploadGroupItem`、`getGroupFile`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。第二次小組檔不要寫進 `uploadReport`。
+- 後端唯一入口是 `Code.gs` 的 `api(fn, token, p)`，實際處理在物件 `H` 裡（`login`、`saveDraft`、`submitEssay`、`savePeer`、`submitFinal`、`uploadReport`、`getReport`、`getDeck`、`uploadGroupItem`、`getGroupFile`、`gradeEssay`、`gradeGroup`、`saveSettings`、`refresh`、`publicInfo`）。第二次小組檔不要寫進 `uploadReport`。進行中的組間互評看「小組繳交」的案例報告，行動學習當附錄接在後面；結束互評只抄案例報告的檔案 ID 到「歷史簡報」，不要搬走檔案。修行計劃不進入互評。
 - 權限檢查一律在後端：`student_()`、`teacher_()`、組長判斷、互評開關、七組都上傳才能送出等。前端隱藏按鈕只是介面。
 - `snapshot_(sess)` 決定前端拿得到什麼：學員只拿得到全班姓名與組別、自己的作業全文、同組的繳交狀態與互評、本組小組評分；成績公布後才多自己的分數。老師拿全部（含成績備註）。**手機號碼永遠不回傳。** 新增欄位時要想清楚誰該看到。
 - 登入用 `CacheService` 存 6 小時的 token，前端存在 `sessionStorage`，重新整理不會登出。

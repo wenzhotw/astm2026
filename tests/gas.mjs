@@ -23,19 +23,19 @@ const st = sheets.get("設定");
 st.data.forEach(r => { if (r[0] === "老師密碼") r[1] = "pw5678"; if (r[0] === "老師通知信箱") r[1] = "prof@example.com"; });
 ok(ctx.checkRoster().length === 0, "名單檢查通過（手機開頭 0 被吃掉也能還原）");
 
-// 2. 其他組先上傳報告（直接呼叫後端）
+// 2. 其他組先上傳案例報告（這次互評看的是小組繳交的案例報告，不是舊的簡報）
 const tinyPdf = fs.readFileSync(process.env.PDF || "tests/fixtures/sample.pdf").toString("base64");
 for (const g of [2, 3, 4, 5, 6, 7]) {
   const leader = csv.find(r => +r[0] === g && r[5] === "是");
   const t = ctx.api("login", null, { id: leader[1], pw: leader[4] }).token;
-  ok(ctx.api("uploadReport", t, { data: tinyPdf, orig: "x.pdf", pages: 3 }).ok, `第 ${g} 組組長上傳報告`);
+  ok(ctx.api("uploadGroupItem", t, { item: "case", orig: "x.pdf", pages: 3, data: tinyPdf }).ok, `第 ${g} 組上傳案例報告`);
 }
 
-{ // 第 1 組還沒上傳，組員不能下載別組簡報；老師可以
+{ // 第 1 組還沒上傳，組員不能下載別組案例報告；老師可以
   const t2 = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
-  ok(ctx.api("getReport", t2, { g: 2 }).error, "本組還沒上傳前，學員不能下載別組簡報");
+  ok(ctx.api("getGroupFile", t2, { g: 2, item: "case" }).error, "本組案例報告還沒上傳前，學員不能下載別組報告");
   const tt = ctx.api("teacherLogin", null, { id: "teacher", pw: "pw5678" }).token;
-  ok(ctx.api("getReport", tt, { g: 2 }).data, "老師可以下載各組簡報");
+  ok(ctx.api("getGroupFile", tt, { g: 2, item: "case" }).data, "老師可以下載各組案例報告");
 }
 
 // 3. 前端
@@ -87,22 +87,28 @@ await page.click('[data-dv="1"]');
 await page.reload(); await page.waitForSelector(".who");
 ok((await page.textContent(".who")).includes("李佳穎"), "重新整理後保持登入");
 
-// 組長：上傳報告、送出小組評分
+// 組長：上傳本組案例報告（不是舊的簡報頁），再送出小組評分
 await page.click("#logout"); await page.click("#openLogin");
 await page.fill("#lid", "114900001"); await page.fill("#lpw", "0900000001"); await page.click("#loginForm button");
-await page.waitForSelector('[data-tab="upload"]'); await page.click('[data-tab="upload"]');
-await page.setInputFiles("#pdfIn", process.env.PDF || "tests/fixtures/sample.pdf");
-await page.waitForSelector(".note.ok", { timeout: 60000 });
-ok(rowsOf("小組報告").some(r => r[0] === 1 && r[2] === "第1組_簡報.pdf"), "組長上傳，試算表記錄「第1組_簡報.pdf」");
+await page.waitForSelector('[data-tab="gcheck"]');
+ok((await page.locator('[data-tab="upload"]').count()) === 0, "進行中的互評不再有上傳簡報分頁");
+await page.click('[data-tab="gcheck"]');
+await page.setInputFiles('[data-gup="case"]', process.env.PDF || "tests/fixtures/sample.pdf");
+await page.waitForSelector('[data-dv="1"]', { timeout: 60000 });
+await page.click('[data-dv="1"]');
+await page.waitForSelector("text=已上傳", { timeout: 60000 });
+ok(String(rowsOf("小組繳交").find(r => r[0] === 1)[sheets.get("小組繳交").data[0].indexOf("案例報告檔名")]).includes("案例報告"), "第 1 組案例報告寫進小組繳交，不寫進小組報告");
+ok(rowsOf("小組報告").length === 0, "案例報告不會進舊的小組報告分頁");
 await page.click('[data-tab="peer"]'); await page.waitForSelector("#dlAllRep");
 { const [z] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click("#dlAllRep")]);
-  const buf = fs.readFileSync(await z.path()); const n = (buf.toString("latin1").match(/_\xe7\xb0\xa1\xe5\xa0\xb1\.pdf/g) || []).length;
-  ok(buf.slice(0, 2).toString() === "PK" && n >= 7, "組長可以一次下載七組簡報（ZIP 裡有 7 份 PDF）"); }
+  const buf = fs.readFileSync(await z.path()); const n = (buf.toString("latin1").match(/\xe6\xa1\x88\xe4\xbe\x8b\xe5\xa0\xb1\xe5\x91\x8a\.pdf/g) || []).length;
+  ok(buf.slice(0, 2).toString() === "PK" && n >= 7, "可以一次下載七組案例報告（ZIP 裡有 7 份 PDF）"); }
 { const t2 = ctx.api("login", null, { id: "114900002", pw: "0900000002" }).token;
-  ok(ctx.api("getReport", t2, { g: 2 }).data, "本組上傳後，組員就能下載別組簡報"); }
+  ok(ctx.api("getGroupFile", t2, { g: 2, item: "case" }).data, "本組案例報告上傳後，組員就能下載別組案例報告");
+  ok(ctx.api("getGroupFile", t2, { g: 2, item: "plan" }).error, "修行計劃仍然只有自己組和老師能下載"); }
 { const m = mails.filter(m => m.to === "prof@example.com");
-  ok(m.length === 1 && m[0].subject.includes("組簡報都已上傳") && m[0].htmlBody.includes("第7組_簡報.pdf"), "各組都上傳後，自動寄簡報連結給老師");
-  ok([...folders.values()].some(f => f.name === "小組報告" && f.viewers.includes("prof@example.com")), "小組報告資料夾自動分享給老師"); }
+  ok(m.length === 1 && m[0].subject.includes("案例報告都已上傳") && m[0].htmlBody.includes("第7組_案例報告.pdf"), "各組案例報告都上傳後，自動寄信給老師");
+  ok([...folders.values()].some(f => f.name === "第二次小組作業" && f.viewers.includes("prof@example.com")), "第二次小組作業資料夾自動分享給老師"); }
 await page.click('[data-tab="peer"]'); await page.waitForSelector("#sc");
 await page.fill("#sc", "88"); await page.fill("#cmt", "很棒"); await page.click("#saveNext"); await page.waitForTimeout(500);
 ok(rowsOf("個人互評").some(r => String(r[0]) === "114900001" && r[4] === 88), "個人互評寫進試算表");
@@ -217,19 +223,25 @@ ok(mails.length - before === 41, "同一天不重複寄");
   ok(row && row[head.indexOf("案例報告")] === "是" && row[idCol] && row[head.indexOf("案例報告上傳人")] === "李佳穎", "小組繳交記下檔案，舊的是否欄標成已有檔");
   const saved = [...files.values()].find(f => f.id === row[idCol]);
   ok(saved && saved.folder.name === "案例報告" && saved.folder.parent.name === "第1組" && saved.folder.parent.parent.name === "第二次小組作業", "檔案在第二次小組作業／第 1 組／案例報告，不進第一次簡報資料夾");
-  ok(rowsOf("小組報告").length === beforeReports && ctx.api("refresh", member, {}).snapshot.pdfs[2], "上傳第二次小組檔不會改到第一次簡報");
+  ok(rowsOf("小組報告").length === beforeReports && ctx.api("refresh", member, {}).snapshot.gfiles[2].case, "上傳案例報告不會寫進舊的小組報告");
   const oldId = row[idCol];
   ok(ctx.api("uploadGroupItem", member, { item: "case", orig: "案例2.pdf", pages: 5, data: tinyPdf }).ok, "截止前可以重新上傳");
   const againRow = rowsOf("小組繳交").find(r => r[0] === 1);
   ok(againRow[idCol] !== oldId, "重新上傳換成新檔");
   const oldFile = [...files.values()].find(f => f.id === oldId);
   ok(oldFile && oldFile.folder.name === "舊版" && oldFile.name.includes("被取代"), "舊檔移到該項目的舊版資料夾");
-  ok(ctx.api("getGroupFile", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, { g: 1, item: "case" }).error, "別組不能下載這個檔");
+  const g7 = ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token;
+  ok(ctx.api("getGroupFile", g7, { g: 1, item: "case" }).data, "別組上傳自己的案例報告後，可以下載這組案例報告來互評");
+  ok(ctx.api("getGroupFile", g7, { g: 1, item: "plan" }).error, "別組仍然不能下載修行計劃");
   ok(ctx.api("getGroupFile", member, { g: 1, item: "case" }).data, "同組可以下載");
   ok(ctx.api("uploadGroupItem", teacher, { g: 3, item: "plan", orig: "修行.xlsx", data: tinyPdf }).ok, "老師可以代一組上傳");
-  sheets.get("小組繳交").appendRow([5, "是", "否", "否", "舊勾選", new Date()]);
+  ok(ctx.api("uploadGroupItem", member, { item: "action", orig: "附錄.pptx", data: tinyPdf }).ok, "行動學習可以上傳 pptx");
+  const ppt = ctx.api("refresh", member, {}).snapshot.gfiles[1].action;
+  ok(ppt.name.endsWith(".pptx") && ppt.pages == null, "pptx 不計算頁數，也不會讓上傳失敗");
+  ok(ctx.api("saveSettings", teacher, { peerOn: true }).ok && ctx.api("savePeer", member, { g: 2, score: 70, comment: "看案例" }).ok, "有案例報告就能互評，不要求附錄");
+  sheets.get("小組繳交").appendRow([8, "是", "否", "否", "舊勾選", new Date()]);
   const snap = ctx.api("refresh", member, {}).snapshot;
-  ok(snap.gfiles[1].case.by === "李佳穎" && snap.gfiles[1].case.orig && !snap.gfiles[5], "只有真的有檔案才算繳交，舊的勾選不會變成檔案");
+  ok(snap.gfiles[1].case.by === "李佳穎" && snap.gfiles[1].case.orig && !snap.gfiles[8], "只有真的有檔案才算繳交，舊的勾選不會變成檔案");
   const other = ctx.api("refresh", ctx.api("login", null, { id: "114900007", pw: "0900000007" }).token, {}).snapshot;
   ok(other.gfiles[1].case.by === "李佳穎" && !other.gfiles[1].case.orig, "別組看得到誰上傳、何時上傳，看不到檔名");
   sheets.get("成績").appendRow(["第一次個人反思", "114900002", "李佳穎", "61", "TA-ONLY-NOTE-XYZ"]);
@@ -255,8 +267,13 @@ ok(mails.length - before === 41, "同一天不重複寄");
   const r = ctx.api("endRound", tt, {});
   ok(r.ok && r.snapshot.settings.peerRound === 3 && r.snapshot.history[2] && r.snapshot.history[2].ranks[1], "老師結束第 2 次互評，結果封存、進到第 3 次");
   ok(rowsOf("個人互評").length === 0 && rowsOf("小組互評").length === 0 && rowsOf("小組報告").length === 0, "封存後清空個人互評、小組互評、簡報紀錄");
-  ok([...files.values()].some(f => f.name === "第2次_第1組_簡報.pdf" && f.folder.name === "小組報告舊版"), "舊簡報改名移到「小組報告舊版」");
-  ok(rowsOf("歷史簡報").some(row => row[0] === 2 && row[1] === 1), "簡報檔案 ID 留在歷史簡報，之後還下載得到");
+  const caseHead = sheets.get("小組繳交").data[0];
+  const caseRow = rowsOf("小組繳交").find(r => r[0] === 1);
+  const caseId = caseRow[caseHead.indexOf("案例報告檔案ID")];
+  const caseFile = [...files.values()].find(f => f.id === caseId);
+  ok(caseFile && caseFile.folder.name === "案例報告", "結束互評不搬走案例報告");
+  ok(rowsOf("歷史簡報").some(row => row[0] === 2 && row[1] === 1 && row[2] === caseId), "歷史簡報只記下案例報告的檔案 ID");
+  ok(rowsOf("小組繳交").some(r => r[0] === 1 && r[caseHead.indexOf("案例報告檔案ID")] === caseId), "小組繳交的檔案還在");
   ok(!JSON.stringify(rowsOf("互評紀錄")).includes("114900"), "互評紀錄沒有個人資料");
   const hist = sheets.get("互評紀錄").data.find(row => row[0] === 2);
   const archived = JSON.parse(hist[2]);

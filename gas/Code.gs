@@ -279,10 +279,10 @@ const H = {
     const s = student_(sess);
     const S = settings_();
     if (!S.peerOn) return { error: '老師目前沒有開放組間互評' };
-    const reports = reportsMap_();
-    if (!reports[s.group]) return { error: '本組簡報還沒上傳，暫時不能評分' };
+    const reports = caseMap_();
+    if (!reports[s.group]) return { error: '本組案例報告還沒上傳，暫時不能評分' };
     const g = Number(p.g), score = Math.round(Number(p.score));
-    if (GROUPS.indexOf(g) < 0 || !reports[g]) return { error: '這組還沒上傳簡報' };
+    if (GROUPS.indexOf(g) < 0 || !reports[g]) return { error: '這組還沒上傳案例報告' };
     if (!(score >= 0 && score <= 100)) return { error: '分數要在 0 到 100 之間' };
     return withLock_(() => {
       const sh = sheet_(SH.peer);
@@ -297,9 +297,9 @@ const H = {
     const s = student_(sess);
     if (!s.leader) return { error: '只有組長可以送出小組評分' };
     if (!settings_().peerOn) return { error: '老師目前沒有開放組間互評' };
-    const reports = reportsMap_();
+    const reports = caseMap_();
     const missing = GROUPS.filter(g => !reports[g]);
-    if (missing.length) return { error: `第 ${missing.join('、')} 組還沒上傳簡報` };
+    if (missing.length) return { error: `第 ${missing.join('、')} 組還沒上傳案例報告` };
     const ranks = GROUPS.map(g => Number(p.ranks[g])).sort((a, b) => a - b).join(',');
     if (ranks !== GROUPS.join(',')) return { error: '名次要剛好是第 1 到第 7 名，不能重複' };
     for (const g of GROUPS) { const v = Number(p.scores[g]); if (!(v >= 0 && v <= 100)) return { error: `第 ${g} 組的分數要在 0 到 100 之間` }; }
@@ -420,6 +420,7 @@ const H = {
       setByHeader_(sh, row, spec.by, who);
       setByHeader_(sh, row, spec.at, now);
       if (spec.pages) setByHeader_(sh, row, spec.pages, p.pages ? Number(p.pages) : '');
+      if (String(p.item) === 'case') { try { notifyTeacher_('cases'); } catch (e) { console.error('notify', e); } }
       const late = now.getTime() > settings_().deadline;
       let mailed = false, to = email;
       if (!to) {
@@ -454,7 +455,10 @@ const H = {
     const g = Number(p.g);
     if (sess.role !== 'teacher') {
       const s = student_(sess);
-      if (s.group !== g) return { error: '只能下載自己組的檔案' };
+      if (s.group !== g) {
+        if (String(p.item) === 'plan') return { error: '只能下載自己組的修行計劃' };
+        if (!caseMap_()[s.group]) return { error: '本組案例報告上傳後，才能看其他組的報告' };
+      }
     }
     const row = rows_(SH.checks).find(r => Number(r['組別']) === g);
     const id = row && row[spec.id];
@@ -474,8 +478,8 @@ const H = {
   }
 };
 
-// 結束這一次互評：把各組送出的小組評分封存到「互評紀錄」（不留個人評分），
-// 清空個人互評、小組互評，簡報移到「小組報告舊版」，次數加 1
+// 結束這一次互評：封存小組評分。進行中這一輪的檔案引用指向案例報告，不搬動、不刪除小組繳交的檔。
+// 已封存在「歷史簡報」的舊輪次不動。
 H.endRound = function (p, sess) {
   teacher_(sess);
   return withLock_(() => {
@@ -487,13 +491,12 @@ H.endRound = function (p, sess) {
     hs.appendRow([cur, `第 ${cur} 次小組作業互評`, JSON.stringify({ ranks: R.ranks, scores: R.scores, comments: R.comments, overall: R.overall, best: R.best, worst: R.worst, at: R.at }), new Date()]);
     const clear = name => { const sh = sheet_(name); if (!sh) return; for (let r = sh.getLastRow(); r >= 2; r--) sh.deleteRow(r); };
     const ds = sheet_(SH.decks) || makeSheet_('decks');
-    rows_(SH.reports).forEach(r => {
-      const g = r['組別'];
-      const archived = `第${cur}次_第${g}組_簡報.pdf`;
-      ds.appendRow([cur, g, String(r['檔案ID'] || ''), archived, r['頁數'], new Date()]);
-      try { const f = DriveApp.getFileById(String(r['檔案ID'])); f.setName(archived); f.moveTo(subFolder_('小組報告舊版')); } catch (e) { console.error(e); }
+    rows_(SH.checks).forEach(r => {
+      const id = r['案例報告檔案ID'];
+      if (!id) return;
+      ds.appendRow([cur, r['組別'], String(id), String(r['案例報告檔名'] || ''), r['案例報告頁數'] || '', new Date()]);
     });
-    clear(SH.peer); clear(SH.finals); clear(SH.reports); if (sheet_(SH.reasons)) clear(SH.reasons);
+    clear(SH.peer); clear(SH.finals); if (sheet_(SH.reasons)) clear(SH.reasons);
     setSetting_('目前互評次數', String(cur + 1));
     return { ok: true, snapshot: snapshot_(sess) };
   });
@@ -570,7 +573,9 @@ function snapshot_(sess) {
     const one = spec => {
       const id = r[spec.id];
       if (!id) return null;
-      return { name: own ? String(r[spec.name] || '') : '', orig: own ? String(r[spec.orig] || '') : '', by: String(r[spec.by] || ''), at: ms_(r[spec.at]), pages: spec.pages && r[spec.pages] !== '' && r[spec.pages] != null ? Number(r[spec.pages]) : null };
+      const shared = spec.yes === '案例報告' || spec.yes === '行動學習';
+      const fname = String(r[spec.name] || '');
+      return { name: (own || shared) ? fname : '', orig: own ? String(r[spec.orig] || '') : '', by: String(r[spec.by] || ''), at: ms_(r[spec.at]), pages: spec.pages && r[spec.pages] !== '' && r[spec.pages] != null ? Number(r[spec.pages]) : null };
     };
     const o = { case: one(gitem_('case')), plan: one(gitem_('plan')), action: one(gitem_('action')) };
     if (o.case || o.plan || o.action) snap.gfiles[g] = o;
@@ -771,15 +776,18 @@ function notifyTeacher_(kind) {
   if (props.getProperty(key)) return;
   const url = ScriptApp.getService().getUrl(), name = getSetting_('寄件人名稱') || APP_TITLE;
   let subject, html;
-  if (kind === 'reports') {
-    if (!GROUPS.every(g => reportsMap_()[g])) return;
-    const folder = subFolder_('小組報告');
+  if (kind === 'cases' || kind === 'reports') {
+    const map = kind === 'cases' ? caseMap_() : reportsMap_();
+    if (!GROUPS.every(g => map[g])) return;
+    const folder = kind === 'cases' ? subFolder_('第二次小組作業') : subFolder_('小組報告');
     to.split(/[,，\s]+/).filter(Boolean).forEach(e => { try { folder.addViewer(e); } catch (err) { console.error('share', e, err); } });
-    const list = GROUPS.map(g => { const f = DriveApp.getFileById(reportsMap_()[g].fileId); return `<li><a href="${f.getUrl()}">${esc_(f.getName())}</a></li>`; }).join('');
-    subject = `【ASTM】${GROUPS.length} 組簡報都已上傳（第 ${round} 次）`;
-    html = `<p>老師您好：</p><p>${GROUPS.length} 組的小組簡報都已經上傳完成，可以開始看各組報告了。</p>
-      <p><b>雲端資料夾：</b><a href="${folder.getUrl()}">小組報告</a></p><ul>${list}</ul>
-      <p>也可以登入作業系統的「小組報告評分」直接看並評分：<br><a href="${url}">${url}</a></p>`;
+    const list = GROUPS.map(g => { const f = DriveApp.getFileById(map[g].fileId); return `<li><a href="${f.getUrl()}">${esc_(f.getName())}</a></li>`; }).join('');
+    const what = kind === 'cases' ? '案例報告' : '簡報';
+    const folderName = kind === 'cases' ? '第二次小組作業' : '小組報告';
+    subject = `【ASTM】${GROUPS.length} 組${what}都已上傳（第 ${round} 次）`;
+    html = `<p>老師您好：</p><p>${GROUPS.length} 組的${what}都已經上傳，可以開始看各組報告。這次互評看的是案例報告，行動學習是它的附錄。</p>
+      <p><b>雲端資料夾：</b><a href="${folder.getUrl()}">${folderName}</a></p><ul>${list}</ul>
+      <p>也可以登入作業系統直接看並評分：<br><a href="${url}">${url}</a></p>`;
   } else {
     const R = finalsResult_();
     if (!GROUPS.every(g => R.ranks[g])) return;
@@ -796,6 +804,15 @@ function notifyTeacher_(kind) {
 }
 function brief_() { const j = getSetting_('作業說明'); if (!j) return null; try { return JSON.parse(j); } catch (e) { return null; } }
 function reportsMap_() { const m = {}; rows_(SH.reports).forEach(r => { m[Number(r['組別'])] = { fileId: String(r['檔案ID']), name: String(r['檔名']) }; }); return m; }
+function caseMap_() {
+  const m = {};
+  rows_(SH.checks).forEach(r => {
+    const g = Number(r['組別']), id = r['案例報告檔案ID'];
+    if (!g || !id) return;
+    m[g] = { fileId: String(id), name: String(r['案例報告檔名'] || ''), appendixId: r['行動學習檔案ID'] ? String(r['行動學習檔案ID']) : '' };
+  });
+  return m;
+}
 function rootFolder_() { return DriveApp.getFolderById(getSetting_('檔案資料夾ID')); }
 function subFolder_(name, child) {
   const pick = (parent, n) => { const it = parent.getFoldersByName(n); return it.hasNext() ? it.next() : parent.createFolder(n); };

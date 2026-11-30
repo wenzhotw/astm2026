@@ -384,7 +384,7 @@ const SAMPLE=[
 "總結來說，這門課不只讓我學到知識，更讓我學會反思。我希望未來能把這些經驗帶到其他課程與生活中，持續練習從多元角度思考，並且在團隊中扮演更積極的角色。"];
 const COMMENTS=["架構清楚，但數據來源可以再補充","上台表達很流暢","提案很有創意，可行性要再評估","","投影片字太小，後排看不清楚",""];
 const DB={students:[],essays:{},versions:{},drafts:{},pdfs:{},peer:{},reasons:{},finals:{},tEssay:{},tGroup:{},
-  past:{1:{versions:{},drafts:{}}},checks:{},decks:{},myScore:null,scoreRows:[],peerBoard:null,
+  past:{1:{versions:{},drafts:{}}},gfiles:{},decks:{},myScore:null,scoreRows:[],peerBoard:null,
   settings:{deadline:Date.parse("2026-12-28T08:00:00+08:00"),peerOn:true,peerRound:2,assignment:2,gradesOn:false,peer2pub:false}};
 const PEER=()=>DB.settings.peerOn!==false;
 // 互評分好幾次（第 1、2、3 次）。PR() 是目前進行中的那一次；已結束的只保留小組層級的結果，不留個人評分
@@ -396,7 +396,7 @@ DB.students=ROSTER.map(r=>({...r}));
 if(CONFIG.demo){const b=document.getElementById("demoBar");b.hidden=false;b.textContent="展示模式：資料只存在這個瀏覽器分頁裡，重新整理就會清空"}
 // 測試用：填入示範資料（老師後台按鈕觸發）
 function loadSampleData(){
-  Object.assign(DB,{essays:{},versions:{},drafts:{},pdfs:{},peer:{},reasons:{},finals:{},tEssay:{},tGroup:{},past:{1:{versions:{},drafts:{}}},checks:{},decks:{},myScore:null,scoreRows:[],peerBoard:null});
+  Object.assign(DB,{essays:{},versions:{},drafts:{},pdfs:{},peer:{},reasons:{},finals:{},tEssay:{},tGroup:{},past:{1:{versions:{},drafts:{}}},gfiles:{},decks:{},myScore:null,scoreRows:[],peerBoard:null});
   const missing=new Set([3,8,9,14,22,29,33]), drafts=new Set([18,26]);
   DB.students.forEach((s,idx)=>{
     if(missing.has(idx)) return;
@@ -420,7 +420,7 @@ function loadSampleData(){
   });
   DB.versions=v2; DB.drafts=d2;
   DB.students.forEach(s=>syncEssay(s.id));
-  DB.checks={1:{case:true,plan:true,action:false},2:{case:true,plan:false,action:false},4:{case:true,plan:true,action:true}};
+  DB.gfiles={1:{case:{name:"第1組_案例報告.pdf",orig:"案例.pdf",by:"王小明",at:Date.now()-86400000,pages:12},plan:{name:"第1組_修行計劃.xlsx",orig:"修行.xlsx",by:"王小明",at:Date.now()-80000000}},2:{case:{name:"第2組_案例報告.pptx",orig:"案例.pptx",by:"吳承翰",at:Date.now()-70000000}},4:{case:{name:"第4組_案例報告.pdf",orig:"a.pdf",by:"賴品睿",at:Date.now()-60000000,pages:10},plan:{name:"第4組_修行計劃.pptx",orig:"b.pptx",by:"賴品睿",at:Date.now()-50000000},action:{name:"第4組_行動學習.pdf",orig:"c.pdf",by:"周郁婷",at:Date.now()-40000000,pages:6}}};
   DB.scoreRows=DB.students.map((s,i)=>({assignment:"第一次個人反思",id:s.id,name:s.name,score:String(78+(i%18)),note:i%7===0?"示範用備註，學員看不到":""}));
   DB.settings.gradesOn=true; DB.settings.assignment=2; DB.settings.peer2pub=false;
   for(let g=1;g<=7;g++) if(g!==6) DB.pdfs[g]={kind:"sample",name:`第${g}組_簡報.pdf`,orig:`期末報告final(${g}).pdf`,at:Date.now()-g*7200e3};
@@ -469,7 +469,7 @@ const DEMO_PICK=`<div class="demo-pick">
   <button data-dk="leader"><b>⭐ 組長體驗</b><span>看全組的作業繳交狀況（看不到別人的內容），並送出本組對各組的評分與排名。</span></button>
   <button data-dk="teacher"><b>🎓 老師體驗</b><span>上帝視角：看每組互評送出的情況、批改作業、調整系統設定。</span></button>
 </div>`;
-function clearAllData(){Object.assign(DB,{essays:{},versions:{},drafts:{},pdfs:{},peer:{},reasons:{},finals:{},tEssay:{},tGroup:{},past:{1:{versions:{},drafts:{}}},checks:{},decks:{},myScore:null,scoreRows:[],peerBoard:null});DB.settings.gradesOn=false;DB.settings.peer2pub=false}
+function clearAllData(){Object.assign(DB,{essays:{},versions:{},drafts:{},pdfs:{},peer:{},reasons:{},finals:{},tEssay:{},tGroup:{},past:{1:{versions:{},drafts:{}}},gfiles:{},decks:{},myScore:null,scoreRows:[],peerBoard:null});DB.settings.gradesOn=false;DB.settings.peer2pub=false}
 
 /* ================= 工具 ================= */
 const $=s=>document.querySelector(s);
@@ -577,13 +577,13 @@ async function call(fn,payload,{busyMsg,quiet}={}){
 }
 function applySnap(sn){
   if(sn.students){DB.students=sn.students}
-  for(const k of ["versions","drafts","pdfs","peer","reasons","peerStatus","peerCount","finals","tEssay","tGroup","checks","decks"]) if(sn[k]) DB[k]=sn[k];
+  for(const k of ["versions","drafts","pdfs","peer","reasons","peerStatus","peerCount","finals","tEssay","tGroup","decks"]) if(sn[k]) DB[k]=sn[k];
   if(sn.students){
     DB.past=sn.past||{1:{versions:{},drafts:{}}};
     DB.myScore=("myScore" in sn)?sn.myScore:null;
     DB.scoreRows=sn.scoreRows||[];
     DB.peerBoard=("peerBoard" in sn)?sn.peerBoard:null;
-    if(!sn.checks) DB.checks={};
+    DB.gfiles=sn.gfiles||{};
     if(!sn.decks) DB.decks={};
   }
   if(sn.settings) Object.assign(DB.settings,sn.settings);
@@ -627,9 +627,9 @@ async function reportBlob(g){
 let refreshing=false, lastRefresh=0;
 function bgRefresh(){
   if(!BACKEND||!S.token||refreshing||Date.now()-lastRefresh<15000) return; refreshing=true; lastRefresh=Date.now();
-  const tab=S.tab, before=JSON.stringify([DB.versions,DB.drafts,DB.pdfs,DB.peer,DB.finals,DB.settings,DB.tEssay,DB.tGroup,DB.checks,DB.myScore,DB.peerBoard,DB.past]);
+  const tab=S.tab, before=JSON.stringify([DB.versions,DB.drafts,DB.pdfs,DB.peer,DB.finals,DB.settings,DB.tEssay,DB.tGroup,DB.gfiles,DB.myScore,DB.peerBoard,DB.past]);
   api("refresh").then(r=>{ if(!r.snapshot) return; applySnap(r.snapshot);
-    const after=JSON.stringify([DB.versions,DB.drafts,DB.pdfs,DB.peer,DB.finals,DB.settings,DB.tEssay,DB.tGroup,DB.checks,DB.myScore,DB.peerBoard,DB.past]);
+    const after=JSON.stringify([DB.versions,DB.drafts,DB.pdfs,DB.peer,DB.finals,DB.settings,DB.tEssay,DB.tGroup,DB.gfiles,DB.myScore,DB.peerBoard,DB.past]);
     if(after!==before&&S.tab===tab&&!["essay","gsubmit","t-settings","t-grade","t-groups"].includes(tab)&&!S.leave&&!$("#modal").innerHTML) render();
   }).catch(()=>{}).finally(()=>{refreshing=false});
 }
@@ -823,7 +823,7 @@ function login(u){
   S={...S,user:u,tab,sel:null,ver:null,draft:null,leave:null};render();
   if(!u.teacher) setTimeout(()=>toast(`歡迎，${u.name}`),tab==="home"?0:800);
 }
-const AFTER_TXT={essay:"寫個人反思心得",peer:"幫各組評分",upload:"上傳小組報告",gsubmit:"送出小組評分",members:"查看組員狀況",matrix:"看全組評分彙整",gcheck:"看小組繳交狀態",feedback:"看自己的成績與回饋",hist:"看以前的作業"};
+const AFTER_TXT={essay:"寫個人反思心得",peer:"幫各組評分",upload:"上傳小組報告",gsubmit:"送出小組評分",members:"查看組員狀況",matrix:"看全組評分彙整",gcheck:"上傳第二次小組作業",feedback:"看自己的成績與回饋",hist:"看以前的作業"};
 function openLogin(after){
   S.after=after||null;
   const quick=[...ALLG.map(g=>DB.students.find(x=>x.group===g&&x.leader)),DB.students.find(x=>x.group===1&&!x.leader),DB.students.find(x=>x.id==="GUEST01")];
@@ -869,13 +869,14 @@ function publicShell(body){
   <main><nav class="tabs">${[["home","首頁"]].map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" data-tab="${k}">${l}</button>`).join("")}</nav>${body}
   <div style="text-align:center;margin-top:40px"><a href="#" id="tLogin" class="muted" style="font-size:15px">老師登入</a></div></main>`;
 }
-const CHECK_ITEMS=[{k:"case",t:"自選案例報告",d:"ppt 簡報，最多 15 頁。繳到學校 e-learning，不要上傳到這裡。"},{k:"plan",t:"修行計劃",d:"每人 3 頁，組長收齊後整合成一個檔（Excel 或 ppt），標示第幾組。繳到學校 e-learning。"},{k:"action",t:"行動學習（附錄 3.1 到 3.8）",d:"小組簡報，放在案例報告後面當附錄。繳到學校 e-learning。"}];
-function checkOf(g){return DB.checks[g]||{case:false,plan:false,action:false}}
+const CHECK_ITEMS=[{k:"case",t:"自選案例報告",d:"ppt 或 PDF，最多 15 頁。組內任何人都可以上傳，截止前可以換檔。",accept:".pdf,.ppt,.pptx",exts:["pdf","ppt","pptx"],pages:15},{k:"plan",t:"修行計劃",d:"Excel、ppt 或 PDF。每人 3 頁，整成一個檔，標示第幾組。",accept:".pdf,.ppt,.pptx,.xls,.xlsx",exts:["pdf","ppt","pptx","xls","xlsx"]},{k:"action",t:"行動學習（附錄 3.1 到 3.8）",d:"ppt 或 PDF，作為案例報告的附錄。",accept:".pdf,.ppt,.pptx",exts:["pdf","ppt","pptx"]}];
+function gItem(g,k){return (DB.gfiles&&DB.gfiles[g]&&DB.gfiles[g][k])||null}
+function checkOf(g){return {case:!!gItem(g,"case"),plan:!!gItem(g,"plan"),action:!!gItem(g,"action")}}
 function checkDone(g){const c=checkOf(g);return CHECK_ITEMS.filter(x=>c[x.k]).length}
 function publicTodos(){
   return `<div class="tasks" style="margin-top:16px">
     <div class="card task"><div class="no">1</div><div><div class="t">個人反思（在這個系統繳交）</div><div class="d">題目：總結第二次領袖營及整門課的學習反思心得。不超過 1500 字、最多兩頁，截止前直接在網頁打字。</div></div><div class="act"><button class="btn primary" data-go="essay">去寫心得</button></div></div>
-    <div class="card task"><div class="no">2</div><div><div class="t">小組三項（繳到學校 e-learning）</div><div class="d">案例報告（ppt，最多 15 頁）、修行計劃、行動學習附錄。這個系統不收檔案，只讓組長或老師勾選「已繳交」。</div></div><div class="act"><button class="btn" data-go="gcheck">看繳交狀態</button></div></div>
+    <div class="card task"><div class="no">2</div><div><div class="t">小組三項（在這個系統上傳）</div><div class="d">案例報告（ppt 或 PDF，最多 15 頁）、修行計劃、行動學習附錄。跟第一次的小組簡報分開，組內任何人都可以上傳。</div></div><div class="act"><button class="btn" data-go="gcheck">去上傳</button></div></div>
     <div class="card task"><div class="no">3</div><div><div class="t">成績與回饋</div><div class="d">登入後可以看自己的第一次心得分數（老師公布後），以及第 2 次組間互評公開後的各組名次。</div></div><div class="act"><button class="btn" data-go="feedback">看成績與回饋</button></div></div>
   </div>`;
 }
@@ -897,16 +898,16 @@ function viewHome(){
     d:st==="submitted"?`已繳交第 ${e.v} 版（${fmtTime(e.at)}）${isLate(e.at)?"，遲交":""}。要修改可以再交一次。`:st==="draft"?"已經寫了一部分，記得按繳交。":"題目是「總結第二次領袖營及整門課的學習反思心得」。直接在系統打字，會自動排版成 A4。",
     btn:st==="submitted"?"查看或修改":st==="draft"?"繼續寫":"開始寫",go:"essay"});
   const ck=checkDone(u.group);
-  T.push({cls:ck===3?"done":"",t:"小組三項：繳到學校 e-learning",
-    d:`案例報告、修行計劃、行動學習，都不要上傳到這裡。本組已勾選 ${ck} / 3 項。${u.leader?"你是組長，繳完後請回來勾選。":"勾選由組長或老師負責。"}`,
-    btn:ck?"查看狀態":"看要繳什麼",go:"gcheck"});
+  T.push({cls:ck===3?"done":"",t:"小組三項：在這個系統上傳",
+    d:`案例報告、修行計劃、行動學習，跟第一次簡報分開存。本組已上傳 ${ck} / 3 項。組內任何人都可以上傳，截止前可以換檔。`,
+    btn:ck===3?"查看或更換":"去上傳",go:"gcheck"});
   T.push({cls:DB.settings.gradesOn?"done":"",t:"我的成績與回饋",d:DB.settings.gradesOn?"第一次個人反思的分數已公布，只看得到自己的。":"第一次的分數要等老師公布。第 2 次互評結果也要等老師結束並公開。",btn:"查看",go:"feedback"});
   const own=ownUploaded(u), nu=notUploaded();
   if(PEER()) T.push({cls:!own?"wait":peerComplete(u.id)?"done":"",t:`幫各組評分（第 ${PR()} 次互評，沿用第一次的簡報）`,
     d:!own?(u.leader?"先上傳本組第一次的簡報，全組才能開始評。":"要等組長上傳本組簡報後才能開始。"):peerComplete(u.id)?`${ng} 組都評完了，可以隨時修改。`:pd===ng?`${ng} 組都評完了，還差第一名和最後一名的理由。`:`已評 ${pd} / ${ng} 組。${nu.length?`（第 ${nu.join("、")} 組還沒上傳）`:""}`,
     btn:!own?"查看":peerComplete(u.id)?"查看我的評分":pd?"繼續評分":"開始評分",go:"peer"});
   if(u.leader){
-    T.push({cls:own?"done":"",t:"第一次小組簡報（組間互評用）",d:own?`已上傳 ${esc(DB.pdfs[u.group].name)}。第二次的小組檔案請改繳 e-learning。`:"這是第一次的簡報。第二次的三項不要上傳到這裡。",btn:own?"查看或更新":"上傳簡報",go:"upload"});
+    T.push({cls:own?"done":"",t:"第一次小組簡報（組間互評用）",d:own?`已上傳 ${esc(DB.pdfs[u.group].name)}。這份只給互評用，跟第二次的三個檔案無關。`:"這是第一次的簡報，只給組間互評用。",btn:own?"查看或更新":"上傳簡報",go:"upload"});
     if(PEER()) T.push({cls:fin?"done":(memDone<mem.length||nu.length)?"wait":"",t:"送出小組評分（組長）",d:fin?`已在 ${fmtTime(fin.at)} 送出，可以修改後重送。`:nu.length?`要等 ${ng} 組都上傳簡報才能送出（還差第 ${nu.join("、")} 組）。`:`組員已評完 ${memDone} / ${mem.length} 人。`,btn:fin?"查看或修改":"前往送出",go:"gsubmit"});
     const miss=mem.filter(s=>essayStatus(s.id)!=="submitted");
     T.push({cls:miss.length?"":"done",t:"確認組員都交了第二次個人反思",d:miss.length?`還有 ${miss.length} 人沒交：${miss.map(s=>esc(s.name)).join("、")}`:"全組都交了！",btn:miss.length?"複製 LINE 提醒":"查看",go:"members"});
@@ -915,7 +916,7 @@ function viewHome(){
   }
   return `${bigCountdown()}<div class="page-head"><div><h2>你好，${esc(u.name)}</h2><div class="sub">第二次課後作業請照下面的順序做。第一次的作業在「歷史紀錄」。</div></div></div>
   <div class="progwrap two">${progCard("我的完成度",myItems(u))}${progCard(`第 ${u.group} 組完成度`,groupItems(u.group),`${groupMembers(u.group).length} 人`)}</div>
-  <div class="hw-banner"><div style="font-size:30px">📋</div><div style="flex:1;min-width:220px"><b style="font-size:18px">第二次課後作業</b><div class="muted">個人反思在這個系統繳交。小組三項繳到學校 e-learning。都在 ${fmtTime(DB.settings.deadline)} 截止。</div></div><button class="btn" data-go="brief">看老師的話</button></div>
+  <div class="hw-banner"><div style="font-size:30px">📋</div><div style="flex:1;min-width:220px"><b style="font-size:18px">第二次課後作業</b><div class="muted">個人反思和小組三項都在這個系統繳交，都在 ${fmtTime(DB.settings.deadline)} 截止。</div></div><button class="btn" data-go="brief">看老師的話</button></div>
   <div class="tasks">${T.map((t,i)=>`<div class="card task ${t.cls}"><div class="no">${t.cls==="done"?"✓":i+1}</div><div><div class="t">${t.t}</div><div class="d">${t.d}</div></div><div class="act"><button class="btn ${t.cls?"":"primary"}" data-go="${t.go}">${t.btn}</button></div></div>`).join("")}</div>`;
 }
 function bindHome(){$$("[data-go]").forEach(b=>b.onclick=()=>nav(b.dataset.go))}
@@ -1306,18 +1307,18 @@ const BRIEF_R1={
 const BRIEF_DEFAULT={
   eyebrow:"ASTM 第二次課後作業",
   title:"第二次領袖營課後作業",
-  lead:"這是最後一次作業，請在截止前完成。個人反思在這個系統繳交；小組三項請繳到學校 e-learning。",
+  lead:"這是最後一次作業，請在截止前完成。個人反思和小組三項都在這個系統繳交。",
   nextEvent:"",
   letter:"各位同學：\n很高興你們認真完成了兩次 ASTM 領袖營，你們在很棒的班長和班委的帶領下，表現非常優秀。短短的四天課程，你們通過課堂學習及特別設計的小組和個人作業，已形成了學習型組織及高績效組織的氛圍，也更認識了自己和彼此，並對轉化型領導力有所體悟。如果我們是一家企業，我深信我們一定會有優越的績效，有凝聚人心的組織文化和敬業樂業的員工。真心恭喜大家，也真心希望你們都收穫滿滿！\n學習是為了改變，領導者先從改變自己開始，還要改變你的追隨者，這就是儒家思想「修身、齊家、治國、平天下」的「王道」領導思想。我們這個課程整個過程，就是「組織變革」和建構「學習型組織」及「高效能組織」文化的演示和練習，除了課程內容的理性學習和覺知，也希望你從整個過程的行動學習和經驗學習中有更深沉的感性覺知。如果能夠把這次的學習，複製到你的團隊和組織，你的收穫才是最大的。切記「千里行始於足下」，要「學而時習之」，要「苟日新、日日新、又日新」，不斷「知、行、成、轉」。\n我們還有一次最後的作業，希望安排的作業能幫大家整合所學，並進一步消化內化，轉化為你自己的領導功力，成為更好的領導者。我知道大家很忙，已把交作業的時間延到 12/28 08:00。請注意，本課程的作業取代考試，作業遲交等同考卷逾時未繳，等同 0 分。",
   ind:{content:"總結第二次領袖營及整門課的學習反思心得",length:"不超過 1500 字（兩頁）",text:"請用不超過 1500 字（兩頁）總結第二次領袖營及整門課的學習反思心得，於 {截止} 前在本系統繳交。",hint:"✍️ 在本系統的「我的作業」直接打字即可，系統會自動排版成兩頁 A4，**不需要另外交 Word 檔**。"},
-  grp:{external:true,text:"小組三項都繳到**學校 e-learning 學習平台**，不要上傳到這個系統。繳完後，請組長（或請老師）在「小組繳交」把該項勾成已繳交，方便大家核對。",note:"檔案繳到 e-learning；這個系統只登記有沒有交"},
+  grp:{uploadHere:true,text:"小組三項都在這個系統的「小組繳交」上傳，**跟第一次的小組簡報分開**，不會蓋掉互評用的檔案。組內任何一位同學都可以上傳，截止前可以再上傳更換。老師也可以代為上傳。",note:"案例報告、行動學習：ppt 或 PDF。修行計劃：Excel、ppt 或 PDF。"},
   cases:[
     {tag:"(1) 案例報告",part:"案例報告",short:"自選案例",sub:"ppt，最多 15 頁",pages:15,pageNote:"最多 15 頁",title:"自選案例學習",
-     desc:"請選擇一位組員的公司實際狀況，小組以外部顧問團隊的角色，利用所學對案例公司進行領導力、組織文化、人才管理的分析診斷，並提出修正精進的改革方案。最後請提交一份小組報告（ppt 簡報格式、最多不超過 15 頁），於截止時間前繳交至 e-learning 學習平台。\n若部分或全部內容有機密要求，請明確標示不公開分享、或只對本班同學分享，或不公開也不與他組同學分享，或可選擇用代名隱匿公司或個人身份。\n小組可自由決定格式框架，也可參考以下框架整理報告。最重要是能結合所學並用於分析、診斷、處方來解決實際問題及改進公司的組織與管理。",
+     desc:"請選擇一位組員的公司實際狀況，小組以外部顧問團隊的角色，利用所學對案例公司進行領導力、組織文化、人才管理的分析診斷，並提出修正精進的改革方案。最後請提交一份小組報告（ppt 或 PDF，最多不超過 15 頁），於截止時間前上傳到本系統「小組繳交」。\n若部分或全部內容有機密要求，請明確標示不公開分享、或只對本班同學分享，或不公開也不與他組同學分享，或可選擇用代名隱匿公司或個人身份。\n小組可自由決定格式框架，也可參考以下框架整理報告。最重要是能結合所學並用於分析、診斷、處方來解決實際問題及改進公司的組織與管理。",
      files:"",refs:"",hint:"",
      qs:"一、背景介紹\n二、主要問題\n三、What's So? Why So? So What?\n四、Now What（SSC 破、立、傳）\n五、結合真莫反感心法來分析及解決個案的問題\n六、應用課堂及案例所學"},
     {tag:"(2) 修行計劃",part:"修行計劃",short:"每人 3 頁",sub:"Excel 或 ppt",pages:0,pageNote:"每人 3 頁",title:"個人修行計劃",
-     desc:"每人將在領袖營討論過的 3 頁個人修行計劃初稿，認真完善成可執行的計劃，然後在小組分享並互相反饋輔導後再最後定稿並明確標示（第 x 組 xxx）。組長收集完稿並整合為一個與案例報告分開的獨立檔案（統一以 Excel 或 ppt 格式整合，每人三頁，標示第 x 組修行計劃），於截止時間前繳交至 e-learning 學習平台。",
+     desc:"每人將在領袖營討論過的 3 頁個人修行計劃初稿，認真完善成可執行的計劃，然後在小組分享並互相反饋輔導後再最後定稿並明確標示（第 x 組 xxx）。組長收集完稿並整合為一個與案例報告分開的獨立檔案（統一以 Excel 或 ppt 格式整合，每人三頁，標示第 x 組修行計劃），於截止時間前上傳到本系統「小組繳交」。",
      files:"",refs:"",hint:"",qs:""},
     {tag:"(3) 行動學習",part:"行動學習",short:"附錄 3.1 到 3.8",sub:"案例報告的附錄",pages:0,pageNote:"附錄",title:"行動學習",
      desc:"學習小組的目的不只是完成作業任務，更重要的是**創造一個行為實驗室**，讓學員實踐、檢驗、練習、強化課堂上的學習。各位要努力練習如何將學習小組建構成為高績效團隊，每一位同學都應努力發揮其作用，並檢驗彼此接受及給予影響的情況。\n這是你們第三次一起完成案例學習的任務，請針對團隊的互動依下列項目反思，並提交一份小組報告（ppt 簡報格式），列為案例報告的附錄。",
@@ -1354,18 +1355,18 @@ function refsHTML(t){
 }
 function viewBrief({top=true}={}){
   const B=BRIEF, u=S.user, dl=fmtTime(DB.settings.deadline), stu=u&&!u.teacher, lead=stu&&u.leader;
-  const left=DB.settings.deadline-Date.now(), days=Math.max(0,Math.ceil(left/864e5)), ext=!!B.grp.external;
+  const left=DB.settings.deadline-Date.now(), days=Math.max(0,Math.ceil(left/864e5)), ext=!!(B.grp.uploadHere||B.grp.external);
   let esSt="", grSt="";
-  if(!u){esSt='<span class="pill grey">登入後顯示你的繳交狀態</span>';grSt=ext?'<span class="pill grey">登入後顯示本組勾選狀態</span>':'<span class="pill grey">登入後顯示本組上傳狀態</span>'}
+  if(!u){esSt='<span class="pill grey">登入後顯示你的繳交狀態</span>';grSt=ext?'<span class="pill grey">登入後顯示本組上傳狀態</span>':'<span class="pill grey">登入後顯示本組上傳狀態</span>'}
   else if(stu){
     const e=DB.essays[u.id];
     esSt=essayStatus(u.id)==="submitted"?`<span class="pill ok">✓ 已交 v${e.v}</span>`:essayStatus(u.id)==="draft"?'<span class="pill draft">寫了還沒交</span>':'<span class="pill no">還沒交</span>';
-    if(ext){const n=checkDone(u.group); grSt=n===3?'<span class="pill ok">✓ 三項都已勾選</span>':`<span class="pill ${n?"draft":"no"}">已勾 ${n} / 3</span>`}
+    if(ext){const n=checkDone(u.group); grSt=n===3?'<span class="pill ok">✓ 三項都已上傳</span>':`<span class="pill ${n?"draft":"no"}">已上傳 ${n} / 3</span>`}
     else {const p=DB.pdfs[u.group]; grSt=p?`<span class="pill ok">✓ 已上傳${p.pages?`，${p.pages} 頁`:""}</span>`:'<span class="pill no">組長還沒上傳</span>'}
   }else{
     const n=DB.students.filter(x=>essayStatus(x.id)==="submitted").length;
     esSt=`<span class="pill grey">已交 ${n} / ${DB.students.length} 人</span>`;
-    grSt=ext?`<span class="pill grey">${ALLG.filter(g=>checkDone(g)===3).length} / ${ALLG.length} 組三項都勾了</span>`:`<span class="pill grey">已上傳 ${Object.keys(DB.pdfs).length} / ${ALLG.length} 組</span>`;
+    grSt=ext?`<span class="pill grey">${ALLG.filter(g=>checkDone(g)===3).length} / ${ALLG.length} 組三項都上傳了</span>`:`<span class="pill grey">已上傳 ${Object.keys(DB.pdfs).length} / ${ALLG.length} 組</span>`;
   }
   const [nb,na]=(B.nextEvent||"").split("｜");
   const toc=[...(top?[["b-top","總覽"]]:[]),...(B.caseFolder||B.cases.some(c=>c.files)?[["b-files","個案資料"]]:[]),["b-letter","老師的話"],["b-ind","個人反思心得"],["b-grp",ext?"小組作業":"小組報告"],...B.cases.map((c,i)=>[`b-c${i+1}`,`${c.tag.replace(/\s*(主體|附錄.*)$/,"")} ${c.short}`,1])];
@@ -1384,7 +1385,7 @@ function viewBrief({top=true}={}){
     </div>
     <div class="check">
       <div class="it"><div class="ic">✍️</div><div><div class="nm">個人反思心得</div><div class="ds">每個人都要交｜${esc(B.ind.length)}（兩頁）</div><div style="margin-top:4px">${esSt}</div></div>${stu||!u?`<button class="btn primary" data-go="essay">去寫心得</button>`:""}</div>
-      <div class="it g"><div class="ic">📊</div><div><div class="nm">${ext?"小組三項（e-learning）":"小組報告"}</div><div class="ds">${ext?"案例報告、修行計劃、行動學習，繳到學校平台":"組長上傳一份 PDF｜"+esc(pagesText())}</div><div style="margin-top:4px">${grSt}</div></div>${ext?`<button class="btn ${lead||!u?"primary":""}" data-go="gcheck">${lead?"去勾選":"看狀態"}</button>`:lead?`<button class="btn primary" data-go="upload">去上傳</button>`:!u?`<button class="btn" data-go="upload">組長上傳</button>`:""}</div>
+      <div class="it g"><div class="ic">📊</div><div><div class="nm">${ext?"小組三項":"小組報告"}</div><div class="ds">${ext?"案例報告、修行計劃、行動學習，在本系統分開上傳":"組長上傳一份 PDF｜"+esc(pagesText())}</div><div style="margin-top:4px">${grSt}</div></div>${ext?`<button class="btn ${stu||!u?"primary":""}" data-go="gcheck">${stu||!u?"去上傳":"看各組"}</button>`:lead?`<button class="btn primary" data-go="upload">去上傳</button>`:!u?`<button class="btn" data-go="upload">組長上傳</button>`:""}</div>
     </div>
   </section>`:""}
 
@@ -1399,9 +1400,9 @@ function viewBrief({top=true}={}){
   </section>
 
   <section id="b-grp">
-    <h2><span class="tag g">小組</span>${ext?"小組作業（繳到 e-learning）":"小組報告"}</h2>
+    <h2><span class="tag g">小組</span>${ext?"小組作業（在本系統上傳）":"小組報告"}</h2>
     ${paras(B.grp.text)}
-    <h3 style="margin-top:22px">${ext?`${B.cases.length} 項分開繳交，不要上傳到這個系統`:`${B.cases.length} 個部分，合成一份 PDF，由組長上傳`}</h3>
+    <h3 style="margin-top:22px">${ext?`${B.cases.length} 個檔案分開上傳，跟第一次簡報無關`:`${B.cases.length} 個部分，合成一份 PDF，由組長上傳`}</h3>
     <div class="struct" style="grid-template-columns:${B.cases.map(c=>Math.max(1,+c.pages||1)>4?"2fr":"1fr").join(" ")}">
       ${B.cases.map((c,i)=>`<a href="#b-c${i+1}" data-jump="b-c${i+1}" class="${i===0?"main":""}"><div class="k">${esc(c.part)}</div><div class="t">${esc(c.short)}</div><div class="p">${esc(c.sub)}｜${esc(c.pageNote)}</div><div class="bar"><i style="width:${Math.round((+c.pages||0)/Math.max(...B.cases.map(x=>+x.pages||0),1)*100)}%"></i></div></a>`).join("")}
     </div>
@@ -1435,7 +1436,7 @@ function bindBrief(){
 const maxPagesR1=()=>BRIEF_R1.cases.reduce((a,c)=>a+(+c.pages||0),0);
 function viewUpload(){
   const g=S.user.group, p=DB.pdfs[g], B=BRIEF_R1;
-  return `<div class="page-head"><div><h2>上傳第 ${g} 組第一次小組簡報</h2><div class="sub">這是組間互評用的第一次簡報。第二次的案例報告、修行計劃、行動學習請繳到學校 e-learning，不要上傳到這裡。</div></div><span class="spacer"></span>${countdown()}</div>
+  return `<div class="page-head"><div><h2>上傳第 ${g} 組第一次小組簡報</h2><div class="sub">這是組間互評用的第一次簡報。第二次的三個檔案請到「小組繳交」，不會出現在這一頁，也不會蓋掉這份簡報。</div></div><span class="spacer"></span>${countdown()}</div>
   <div class="card" style="margin-bottom:16px"><b>上傳前請確認這份 PDF 包含 ${B.cases.length} 個部分</b>（第一次作業的內容）
     <div class="row" style="margin-top:10px;gap:10px">${B.cases.map(c=>`<span class="pill lead" style="font-size:16px;padding:6px 14px">${esc(c.part)}：${esc(c.short)}，${esc(c.pageNote)}</span>`).join("")}</div>
     <div class="muted" style="font-size:15px;margin-top:8px">全部加起來最多 ${maxPagesR1()} 頁，系統會自動計算頁數。</div></div>
@@ -1478,13 +1479,13 @@ function groupItems(g,aid){
     if(PEER()) it.push({l:"個人互評（含理由）",d:mem.filter(s=>memberPeerDone(s.id)).length,t:n,u:"人"},{l:"組長送出小組評分",d:DB.finals[g]?1:0,t:1});
   }else{
     const c=checkOf(g);
-    it.push({l:"案例報告（e-learning）",d:c.case?1:0,t:1},{l:"修行計劃（e-learning）",d:c.plan?1:0,t:1},{l:"行動學習（e-learning）",d:c.action?1:0,t:1});
+    it.push({l:"案例報告",d:c.case?1:0,t:1},{l:"修行計劃",d:c.plan?1:0,t:1},{l:"行動學習",d:c.action?1:0,t:1});
     if(!teacher&&PEER()) it.push({l:"個人互評（含理由）",d:mem.filter(s=>memberPeerDone(s.id)).length,t:n,u:"人"},{l:"組長送出小組評分",d:DB.finals[g]?1:0,t:1});
   }
   return it;
 }
 function myItems(u){
-  const it=[{l:"個人反思（第二次）",d:essayStatus(u.id)==="submitted"?1:0,t:1},{l:"小組三項（e-learning）",d:checkDone(u.group),t:3,show:`${checkDone(u.group)} / 3`}];
+  const it=[{l:"個人反思（第二次）",d:essayStatus(u.id)==="submitted"?1:0,t:1},{l:"小組三項",d:checkDone(u.group),t:3,show:`${checkDone(u.group)} / 3`}];
   if(PEER()) it.push({l:"幫各組評分＋理由",d:Math.min(ALLG.length,peerDone(u.id))+(reasonsDone(u.id)?1:0),t:ALLG.length+1,show:`${peerDone(u.id)} / ${ALLG.length} 組${reasonsDone(u.id)?"＋理由":""}`});
   if(u.leader&&PEER()) it.push({l:"送出小組評分",d:DB.finals[u.group]?1:0,t:1});
   return it;
@@ -1502,7 +1503,7 @@ function classItems(){
     it.push({l:"小組簡報上傳",d:ALLG.filter(g=>DB.pdfs[g]).length,t:ALLG.length,u:"組"});
     if(PEER()) it.push({l:"個人互評（含理由）",d:all.filter(s=>peerComplete(s.id)).length,t:all.length,u:"人"},{l:"小組評分送出",d:ALLG.filter(g=>DB.finals[g]).length,t:ALLG.length,u:"組"});
   }else{
-    it.push({l:"案例報告已勾選",d:ALLG.filter(g=>checkOf(g).case).length,t:ALLG.length,u:"組"},{l:"修行計劃已勾選",d:ALLG.filter(g=>checkOf(g).plan).length,t:ALLG.length,u:"組"},{l:"行動學習已勾選",d:ALLG.filter(g=>checkOf(g).action).length,t:ALLG.length,u:"組"});
+    it.push({l:"案例報告已上傳",d:ALLG.filter(g=>checkOf(g).case).length,t:ALLG.length,u:"組"},{l:"修行計劃已上傳",d:ALLG.filter(g=>checkOf(g).plan).length,t:ALLG.length,u:"組"},{l:"行動學習已上傳",d:ALLG.filter(g=>checkOf(g).action).length,t:ALLG.length,u:"組"});
   }
   return it;
 }
@@ -1527,9 +1528,9 @@ function viewTHome(){
       <button class="btn primary" data-th="grade">${ug.length?"開始批改":"查看作業"}</button></div>
     <div class="card"><div class="muted">第 ${a} 次還沒交個人反思</div><div class="n">${miss.length} <small>人</small></div>
       <div class="namechips">${miss.map(s=>`<span>第${s.group}組 ${esc(s.name)}</span>`).join("")||'<span style="background:var(--ok-soft);color:var(--ok)">全部都交了</span>'}</div></div>
-    <div class="card"><div class="muted">小組三項（e-learning 勾選）</div><div class="n">${ALLG.length-ckMiss.length} <small>/ ${ALLG.length} 組三項都勾了</small></div>
+    <div class="card"><div class="muted">第二次小組三項</div><div class="n">${ALLG.length-ckMiss.length} <small>/ ${ALLG.length} 組三項都上傳了</small></div>
       <div class="namechips">${ckMiss.map(g=>`<span>第 ${g} 組 ${checkDone(g)}/3</span>`).join("")}</div>
-      <button class="btn" data-th="gcheck">代勾繳交狀態</button></div>
+      <button class="btn" data-th="gcheck">看檔案或代為上傳</button></div>
     <div class="card"><div class="muted">第一次小組簡報</div><div class="n">${ALLG.length-noPdf.length} <small>/ ${ALLG.length} 組已上傳</small></div>
       <div class="muted" style="margin:6px 0 12px">${ugG.length?`還有 ${ugG.length} 組簡報尚未評分`:`${ALLG.length} 組都評分了`}</div>
       <button class="btn" data-th="t-groups">看簡報與評分</button></div>
@@ -1543,7 +1544,7 @@ function viewTHome(){
   <div class="card" style="margin-top:16px"><div class="row"><div><h3 style="margin:0">系統設定</h3><div class="muted" style="font-size:15px">截止時間：${fmtDue(DB.settings.deadline)}｜組間互評：${PEER()?"開啟":"關閉"}</div></div><span class="spacer"></span><button class="btn" data-th="t-settings">修改截止時間、互評開關、作業說明</button></div></div>
   <h3 style="margin-top:28px">各組狀況（第 ${a} 次個人反思）</h3>
   <div class="grid7">${ALLG.map(g=>{const c=checkOf(g);return `<div class="card"><div class="row"><h3 style="margin:0">第 ${g} 組</h3></div>
-    <div class="row" style="margin:8px 0;gap:8px">${a===2?`案例 ${c.case?'<span class="pill ok">已繳</span>':'<span class="pill no">未繳</span>'} 修行 ${c.plan?'<span class="pill ok">已繳</span>':'<span class="pill no">未繳</span>'} 行動 ${c.action?'<span class="pill ok">已繳</span>':'<span class="pill no">未繳</span>'}`:`簡報 ${DB.pdfs[g]?'<span class="pill ok">已上傳</span>':'<span class="pill no">未上傳</span>'}`}</div>
+    <div class="row" style="margin:8px 0;gap:8px">${a===2?`案例 ${c.case?'<span class="pill ok">已上傳</span>':'<span class="pill no">未上傳</span>'} 修行 ${c.plan?'<span class="pill ok">已上傳</span>':'<span class="pill no">未上傳</span>'} 行動 ${c.action?'<span class="pill ok">已上傳</span>':'<span class="pill no">未上傳</span>'}`:`簡報 ${DB.pdfs[g]?'<span class="pill ok">已上傳</span>':'<span class="pill no">未上傳</span>'}`}</div>
     <table style="font-size:16px">${groupMembers(g).map(s=>`<tr><td style="padding:6px 4px">${esc(s.name)}${s.leader?' <span class="pill lead">組長</span>':""}</td><td style="padding:6px 4px;text-align:right">${statusPill(s.id,a)}</td></tr>`).join("")}</table></div>`}).join("")}</div>`;
 }
 function bindTHome(){
@@ -1641,7 +1642,7 @@ function bindTSettings(){
   flip("peer2pub","peer2pub","已公開第 2 次互評結果","已隱藏第 2 次互評結果");
   const v=id=>$("#"+id).value;
   const collect=()=>({eyebrow:v("bEyebrow"),title:v("bTitle"),lead:v("bLead"),nextEvent:v("bNext"),letter:v("bLetter"),
-    ind:{content:v("bIndC"),length:v("bIndL"),text:v("bIndT"),hint:v("bIndH")},grp:{text:v("bGrpT"),note:v("bGrpN"),external:!!BRIEF.grp.external},
+    ind:{content:v("bIndC"),length:v("bIndL"),text:v("bIndT"),hint:v("bIndH")},grp:{text:v("bGrpT"),note:v("bGrpN"),uploadHere:!!(BRIEF.grp.uploadHere||BRIEF.grp.external)},
     cases:BRIEF.cases.map((c,i)=>({tag:v(`c${i}tag`),part:v(`c${i}part`),short:v(`c${i}short`),sub:v(`c${i}sub`),pages:Math.max(0,parseInt(v(`c${i}pages`))||0),pageNote:v(`c${i}pnote`),title:v(`c${i}title`),desc:v(`c${i}desc`),files:v(`c${i}files`),refs:v(`c${i}refs`),hint:v(`c${i}hint`),qs:v(`c${i}qs`)})),
     caseFolder:v("bFolder").trim(),closing:v("bClose")});
   $("#bSave").onclick=async()=>{const b=collect(); if(BACKEND){try{await call("saveSettings",{brief:b},{busyMsg:"儲存中…"})}catch(e){return}} BRIEF=b;toast("作業說明已儲存");go("brief")};
@@ -1901,22 +1902,54 @@ function viewFeedback(){
   return `<div class="page-head"><div><h2>我的成績與回饋</h2><div class="sub">第一次個人反思的分數，以及第 2 次組間互評。</div></div></div>
     <h3>第一次個人反思</h3>${gradeHtml}<h3 style="margin-top:28px">第 2 次組間互評</h3>${peerHtml}`;
 }
+function fileMeta(f){
+  if(!f) return "";
+  const who=f.by?esc(f.by):"已上傳";
+  const when=f.at?fmtTime(f.at):"";
+  const late=f.at&&isLate(f.at)?' <span class="pill no">遲交</span>':"";
+  const nm=f.orig||f.name;
+  return `<div class="muted" style="margin-top:6px">${nm?esc(nm)+"｜":""}${who}${when?"，"+when:""}${f.pages?`，${f.pages} 頁`:""}${late}</div>`;
+}
 function viewGCheck(){
-  const u=S.user, g=u.teacher?(Number(S.sel)||1):u.group, c=checkOf(g), can=!!(u.teacher||u.leader);
-  return `<div class="page-head"><div><h2>${u.teacher?"小組繳交狀態":`第 ${g} 組繳到 e-learning 了嗎`}</h2><div class="sub">這三項請繳到<b>學校 e-learning</b>，不要上傳到這個系統。${can?"繳完後把「已繳交」勾起來。":"勾選由組長或老師負責，你也可以來看進度。"}</div></div></div>
+  const u=S.user, g=u.teacher?(Number(S.sel)||1):u.group;
+  const mine=!u.teacher&&u.group===g, can=!!(u.teacher||mine);
+  return `<div class="page-head"><div><h2>${u.teacher?`第 ${g} 組第二次小組作業`:`上傳第 ${g} 組的三個檔案`}</h2><div class="sub">這三項跟第一次的小組簡報分開存放。組內任何一位都可以上傳，截止前可以再傳一次更換。上傳後會寄確認信。</div></div><span class="spacer"></span>${countdown()}</div>
   ${u.teacher?`<div class="chips">${ALLG.map(x=>`<button class="chip ${x===g?"on":""}" data-cg="${x}">第 ${x} 組<small>${checkDone(x)} / 3</small></button>`).join("")}</div>`:""}
-  <div class="note info">檔案本身不在這裡。勾選只是讓組員和老師知道這項已經交到 e-learning。</div>
-  ${CHECK_ITEMS.map(it=>`<div class="card task ${c[it.k]?"done":""}" style="margin-top:12px"><div class="no">${c[it.k]?"✓":"·"}</div><div style="flex:1"><div class="t">${esc(it.t)}</div><div class="d">${esc(it.d)}</div></div>
-    <label class="row" style="gap:10px;font-size:18px;font-weight:700">${can?`<input data-ck="${it.k}" type="checkbox" ${c[it.k]?"checked":""} style="width:28px;height:28px;accent-color:var(--accent)">已繳交`:`<span class="pill ${c[it.k]?"ok":"no"}">${c[it.k]?"已繳交":"還沒勾"}</span>`}</label></div>`).join("")}`;
+  <div class="note info">請在這個系統上傳。案例報告、行動學習接受 ppt 或 PDF；修行計劃另外也接受 Excel。一個檔最大 20 MB。PDF 若超過頁數上限仍可上傳，但會提醒。</div>
+  ${CHECK_ITEMS.map(it=>{const f=gItem(g,it.k);return `<div class="card task ${f?"done":""}" style="margin-top:12px"><div class="no">${f?"✓":"·"}</div><div style="flex:1"><div class="t">${esc(it.t)}</div><div class="d">${esc(it.d)}</div>${fileMeta(f)}</div>
+    <div class="act">${f&&(can||u.teacher)?`<button class="btn small" data-gdl="${it.k}">下載</button>`:""}${can?`<label class="btn ${f?"":"primary"}" style="cursor:pointer">${f?"重新上傳":"選擇檔案"}<input data-gup="${it.k}" type="file" accept="${it.accept}" hidden></label>`:""}</div></div>`}).join("")}
+  ${u.teacher?`<h3 style="margin-top:28px">各組完成情形</h3><div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>組別</th>${CHECK_ITEMS.map(it=>`<th>${esc(it.t)}</th>`).join("")}</tr></thead><tbody>${ALLG.map(x=>`<tr><td><b>第 ${x} 組</b></td>${CHECK_ITEMS.map(it=>{const f=gItem(x,it.k);return `<td>${f?`<span class="pill ok">已上傳</span><div class="muted">${esc(f.by||"")}${f.at?" "+fmtTime(f.at):""}</div><button class="btn small" data-gdlx="${x}:${it.k}" style="margin-top:6px">下載</button>`:'<span class="pill no">未上傳</span>'}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`:""}`;
+}
+async function takeGroupFile(item, file, g){
+  const spec=CHECK_ITEMS.find(x=>x.k===item); if(!file||!spec) return;
+  const ext=(file.name.split(".").pop()||"").toLowerCase();
+  if(spec.exts.indexOf(ext)<0){toast("請上傳 "+spec.exts.join("、"));return}
+  if(file.size>20*1024*1024){toast("檔案超過 20 MB，請先壓縮");return}
+  let pages=null;
+  if(ext==="pdf"){try{const url=URL.createObjectURL(file);const lib=window.pdfjsLib;if(lib){lib.GlobalWorkerOptions.workerSrc="https:\/\/cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";pages=(await lib.getDocument(url).promise).numPages}URL.revokeObjectURL(url)}catch(e){}}
+  if(spec.pages&&pages>spec.pages){const go=await dialog({title:"頁數比較多",body:`這份 PDF 有 ${pages} 頁，規定最多 ${spec.pages} 頁。仍要上傳嗎？`,buttons:[{l:"先不要",v:false},{l:"仍要上傳",v:true,primary:true}]});if(!go)return}
+  const late=isLate(Date.now());
+  const ok=await dialog({title:gItem(g,item)?"更換這個檔案？":"確認上傳？",body:`${esc(spec.t)}：${esc(file.name)}${pages?`，${pages} 頁`:""}${late?"<div class='note' style='margin-top:10px;background:var(--warn-soft);color:var(--warn)'>已經過了截止時間，這次會標成遲交。</div>":"<div class='muted' style='margin-top:8px'>截止前可以再上傳更換，舊檔會留在雲端。</div>"}`,buttons:[{l:"取消",v:false},{l:"確定上傳",v:true,primary:true}]});
+  if(!ok) return;
+  const who=S.user.teacher?"老師":S.user.name;
+  if(BACKEND){try{const r=await call("uploadGroupItem",{item,g,orig:file.name,pages,data:await blobToB64(file)},{busyMsg:"正在上傳，請不要關閉頁面…"});toast(r.mailed?"已上傳，確認信已寄出":"已上傳，但確認信沒有寄出")}catch(e){return}}
+  else{DB.gfiles[g]=DB.gfiles[g]||{};DB.gfiles[g][item]={name:`第${g}組_${spec.t}.${ext}`,orig:file.name,by:who,at:Date.now(),pages,blob:file};toast(late?"已上傳，標成遲交":"已上傳")}
+  render();
+}
+async function downloadGroupFile(g, item){
+  const f=gItem(g,item); if(!f) return;
+  if(f.blob){await saveFile(f.name||f.orig,f.blob);return}
+  if(!BACKEND){toast("展示資料只有檔名，沒有檔案本體");return}
+  busy("正在下載…");
+  try{const r=await api("getGroupFile",{g,item});busy();await saveFile(r.name||f.name,b64ToBlob(r.data))}
+  catch(e){busy();toast(e.message||"下載失敗")}
 }
 function bindGCheck(){
+  const u=S.user, g=u.teacher?(Number(S.sel)||1):u.group;
   $$("[data-cg]").forEach(b=>b.onclick=()=>go("gcheck",+b.dataset.cg));
-  $$("[data-ck]").forEach(el=>el.onchange=async()=>{
-    const item=el.dataset.ck, on=el.checked, g=S.user.teacher?(Number(S.sel)||1):S.user.group;
-    if(BACKEND){try{await call("setCheck",{item,on,g},{busyMsg:"儲存中…"})}catch(e){el.checked=!on;return}}
-    else{DB.checks[g]=Object.assign({case:false,plan:false,action:false},DB.checks[g]);DB.checks[g][item]=on}
-    toast(on?"已記成繳交":"已取消勾選"); render();
-  });
+  $$("[data-gup]").forEach(el=>el.onchange=()=>{const f=el.files&&el.files[0];el.value="";if(f)takeGroupFile(el.dataset.gup,f,g)});
+  $$("[data-gdl]").forEach(b=>b.onclick=()=>downloadGroupFile(g,b.dataset.gdl));
+  $$("[data-gdlx]").forEach(b=>b.onclick=()=>{const [gg,item]=b.dataset.gdlx.split(":");downloadGroupFile(+gg,item)});
 }
 function viewHist(){
   const u=S.user, pk=packOf(1);
@@ -1985,7 +2018,7 @@ function render(){
     V={"t-settings":[viewTSettings,bindTSettings],brief:[viewBrief,bindBrief],home:[viewTHome,bindTHome],"t-grade":[viewTGrade,bindTGrade],"t-groups":[viewTGroups,bindTGroups],"t-peer":[viewTPeer,bindTPeer],gcheck:[viewGCheck,bindGCheck],feedback:[viewFeedback],hist:[viewHist,bindHist]};
   }else{
     const mem=groupMembers(u.group), miss=mem.filter(s=>essayStatus(s.id)!=="submitted").length;
-    tabs=[{k:"home",l:"首頁"},{k:"essay",l:"我的作業",b:essayStatus(u.id)==="submitted"?"":"!"},{k:"gcheck",l:"小組繳交",b:u.leader&&checkDone(u.group)<3?"!":""},{k:"feedback",l:"我的成績與回饋"},{k:"hist",l:"歷史紀錄"},...(PEER()?[{k:"peer",l:ownUploaded(u)?"幫各組評分":"幫各組評分 🔒",b:ownUploaded(u)&&peerDone(u.id)<ALLG.length?ALLG.length-peerDone(u.id):""}]:[])];
+    tabs=[{k:"home",l:"首頁"},{k:"essay",l:"我的作業",b:essayStatus(u.id)==="submitted"?"":"!"},{k:"gcheck",l:"小組繳交",b:checkDone(u.group)<3?"!":""},{k:"feedback",l:"我的成績與回饋"},{k:"hist",l:"歷史紀錄"},...(PEER()?[{k:"peer",l:ownUploaded(u)?"幫各組評分":"幫各組評分 🔒",b:ownUploaded(u)&&peerDone(u.id)<ALLG.length?ALLG.length-peerDone(u.id):""}]:[])];
     if(u.leader){tabs.splice(5,0,{k:"upload",l:"上傳簡報",b:DB.pdfs[u.group]?"":"!"});if(PEER())tabs.push({k:"gsubmit",l:"送出小組評分",b:DB.finals[u.group]?"":"!"});tabs.push({k:"members",l:"組員狀況",b:miss||""})}
     else if(PEER()) tabs.push({k:"matrix",l:"全組評分彙整"});
     if(PEER()&&Object.keys(DB.history).some(n=>Number(n)!==2)) tabs.push({k:"results",l:"互評結果"});

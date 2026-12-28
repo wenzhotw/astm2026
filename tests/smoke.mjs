@@ -28,7 +28,7 @@ await page.goto(file);
 // 1. 不登入就能看首頁和作業說明
 ok(await page.isVisible("[data-cdh]"), "公開首頁有大倒數");
 ok(await page.isVisible(".brief h1") && !(await page.isVisible('[data-tab="brief"]')), "首頁就是作業說明，不用登入就能看");
-ok((await page.innerText("body")).includes("第二次領袖營課後作業") && (await page.innerText("[data-cdh]")).includes("2026/12/28"), "首頁有第二次作業全文和 12/28 倒數");
+ok((await page.innerText("body")).includes("第二次領袖營課後作業") && (await page.innerText("[data-cdh]")).includes("2027/1/2"), "首頁有第二次作業全文和 1/2 倒數");
 
 // 2. 點寫心得會要求登入，登入後直接到我的作業
 await page.click('[data-go="essay"]');

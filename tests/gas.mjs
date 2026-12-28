@@ -58,7 +58,7 @@ await page.addInitScript(() => {
 });
 await page.goto(pathToFileURL(path.resolve("gas/index.html")).href);
 await page.waitForSelector("[data-cdh]");
-ok((await page.innerText("[data-cdh]")).includes("2026/12/28"), "公開首頁讀到試算表的截止時間（2026-12-28）");
+ok((await page.innerText("[data-cdh]")).includes("2027/1/2"), "公開首頁讀到試算表的截止時間（2027-01-02）");
 ok((await page.innerText("body")).includes("第二次"), "公開首頁是第二次作業說明");
 ok(!(await page.isVisible(".demo-accts")), "正式版沒有測試用快速登入");
 
